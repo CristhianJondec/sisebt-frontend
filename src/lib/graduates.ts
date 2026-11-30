@@ -47,6 +47,7 @@ export const EMPLOYMENT_STATUS_LABELS: Record<EmploymentStatus, string> = {
 };
 
 export interface Experience {
+  updatedAt?: string;
   id: string;
   company: string;
   position: string;
@@ -70,6 +71,7 @@ export interface GraduateProfile {
   city: string | null;
   dataConsent: boolean;
   dataConsentAt: string;
+  updatedAt?: string;
   studentCode: string;
   program: string;
   admissionYear: number;

@@ -48,6 +48,26 @@ async function migrarDatosLocales(perfil: GraduateProfile): Promise<boolean> {
   return migrado;
 }
 
+/** Recordatorio de "mantén tus datos al día": el seguimiento depende de ello. */
+function Actualizacion({ perfil }: { perfil: GraduateProfile }) {
+  const [ahora] = useState(() => Date.now());
+  const fechas = [perfil.updatedAt, ...perfil.experiences.map((e) => e.updatedAt ?? perfil.updatedAt)].filter(Boolean) as string[];
+  const ultima = fechas.sort().at(-1);
+  if (!ultima) return null;
+  const dias = Math.floor((ahora - new Date(ultima).getTime()) / 86_400_000);
+  const antiguo = dias > 180;
+  return (
+    <div className={`flex flex-wrap items-center gap-2 rounded-xl border px-4 py-3 text-sm ${antiguo ? "border-amber-500/40 bg-amber-500/5" : "bg-muted/30"}`}>
+      <span className="font-medium">Última actualización: {new Date(ultima).toLocaleDateString("es-PE")}</span>
+      <span className="text-muted-foreground">
+        {antiguo
+          ? "· Hace más de 6 meses. ¿Cambiaste de trabajo, teléfono o ciudad? Actualízalo: la escuela usa estos datos para su seguimiento."
+          : "· Mantén al día tu experiencia laboral cada vez que cambie."}
+      </span>
+    </div>
+  );
+}
+
 function MiPerfil() {
   const queryClient = useQueryClient();
   const [editando, setEditando] = useState(false);
@@ -98,7 +118,22 @@ function MiPerfil() {
           description="Acepta el consentimiento y registra tus datos para continuar."
         />
         <CvImport profile={null} onPrefill={setBorrador} />
-        <ProfileForm key={borrador ? JSON.stringify(borrador.profile) : "manual"} profile={null} draft={borrador?.profile} />
+        <ProfileForm profile={null} draft={borrador?.profile} />
+      </>
+    );
+  }
+
+  // Perfil cargado por la escuela (importación desde Excel): el egresado
+  // revisa sus datos y confirma el consentimiento antes de seguir.
+  if (!perfil.dataConsent) {
+    return (
+      <>
+        <PageHeader
+          title="Confirma tus datos"
+          description="La escuela registró tu perfil a partir de sus archivos. Revísalo, corrige lo necesario y acepta el consentimiento."
+        />
+        <CvImport profile={perfil} />
+        <ProfileForm profile={perfil} />
       </>
     );
   }
@@ -124,6 +159,7 @@ function MiPerfil() {
           </Button>
         }
       />
+      <Actualizacion perfil={perfil} />
       <CvImport profile={perfil} />
       <ProfileView profile={perfil} editable />
       <ProfessionalSection profile={perfil} cvSource="me" editable />

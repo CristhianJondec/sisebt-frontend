@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Printer } from "lucide-react";
+import { ArrowLeft, FileType, Printer } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
@@ -13,6 +13,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { EMPLOYMENT_STATUS_LABELS, type EmploymentStatus, apiErrorMessage } from "@/lib/graduates";
 import { describirFiltros, fetchReportSummary, filtrosDesdeQuery, reportQueryKey } from "@/lib/reports";
 import { useSession } from "@/lib/use-session";
+import { exportarReporteWord } from "@/lib/export-word";
+import { leerDistribucion, leerSerie } from "@/lib/insight";
 
 function Seccion({ numero, titulo, children }: { numero: number; titulo: string; children: ReactNode }) {
   return (
@@ -38,14 +40,33 @@ function Kpi({ label, value, hint }: { label: string; value: string; hint: strin
   );
 }
 
-function Panel({ titulo, children }: { titulo: string; children: ReactNode }) {
+function Panel({ titulo, children, lectura, metodo }: {
+  titulo: string; children: ReactNode; lectura?: string[]; metodo?: string;
+}) {
   return (
     <div className="flex break-inside-avoid flex-col gap-4 rounded-xl border bg-card p-5">
       <h3 className="text-sm font-semibold">{titulo}</h3>
       {children}
+      {(lectura?.length || metodo) && (
+        <div className="flex flex-col gap-2 border-t pt-3 text-xs leading-relaxed">
+          {lectura && lectura.length > 0 && (
+            <p><span className="font-semibold text-primary">Interpretación: </span>{lectura.join(" ")}</p>
+          )}
+          {metodo && (
+            <p className="text-muted-foreground"><span className="font-semibold">Cómo se calcula: </span>{metodo}</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
+
+const METODOS = {
+  promociones: "Conteo de perfiles registrados según el año de la fecha de egreso; refleja la cobertura del seguimiento.",
+  estados: "Clasificación por la experiencia marcada como actual: por cuenta propia = independiente; dependiente = empleado; sin experiencia actual = desempleado.",
+  sectores: "Agrupación del sector declarado en la experiencia actual de los egresados con empleo.",
+  encuestas: "Tasa = respuestas / egresados elegibles (público objetivo) × 100.",
+};
 
 function Resumen() {
   const { user } = useSession();
@@ -103,8 +124,47 @@ function Resumen() {
     "Usar estos indicadores como evidencia en los procesos de acreditación y mejora curricular.",
   ];
 
+  const lecturas = {
+    promociones: leerSerie(r.cohorts),
+    estados: leerDistribucion(estados, "egresados"),
+    sectores: leerDistribucion(r.sectors, "egresados con empleo"),
+  };
+
+  function exportarWord() {
+    exportarReporteWord({
+      titulo: "Resumen ejecutivo: seguimiento de egresados y empleabilidad",
+      subtitulo: `Filtros: ${descripcionFiltros ?? "todos los egresados registrados"}`,
+      secciones: [
+        {
+          titulo: "1. Indicadores clave",
+          tabla: {
+            columnas: ["Indicador", "Valor"],
+            filas: [
+              ["Egresados registrados", m.total],
+              ["Empleabilidad", `${m.empleabilidad}%`],
+              ["Inserción promedio", m.insercion !== null ? `${m.insercion.toFixed(1)} meses` : "—"],
+              ["Satisfacción", satisfaccion !== null ? `${satisfaccion.toFixed(2)} / 5` : "—"],
+            ],
+          },
+        },
+        { titulo: "2. Hallazgos principales", lectura: hallazgos },
+        { titulo: "3. Egresados por promoción", tabla: { columnas: ["Promoción", "Egresados"], filas: r.cohorts.map((c) => [c.label, c.value]) }, lectura: lecturas.promociones, metodo: METODOS.promociones },
+        { titulo: "4. Situación laboral", tabla: { columnas: ["Situación", "Egresados"], filas: estados.map((e) => [e.label, e.value]) }, lectura: lecturas.estados, metodo: METODOS.estados },
+        { titulo: "5. Sectores de inserción", tabla: { columnas: ["Sector", "Egresados"], filas: r.sectors.map((e) => [e.label, e.value]) }, lectura: lecturas.sectores, metodo: METODOS.sectores },
+        { titulo: "6. Encuestas de seguimiento", tabla: { columnas: ["Encuesta", "Elegibles", "Respuestas", "Tasa"], filas: r.surveys.map((x) => [x.title, x.eligible, x.responses, `${x.responseRate}%`]) }, metodo: METODOS.encuestas },
+        { titulo: "7. Recomendaciones", lectura: recomendaciones },
+      ],
+    });
+  }
+
   return (
     <article className="flex flex-col gap-10">
+      <div className="-mb-6 flex justify-end print:hidden">
+        <Button variant="outline" size="sm" onClick={exportarWord}>
+          <FileType aria-hidden />
+          Descargar en Word
+        </Button>
+      </div>
       <header className="flex flex-col gap-6 border-b-2 border-primary pb-6">
         <div className="flex items-center justify-between gap-4">
           <Brand />
@@ -159,14 +219,14 @@ function Resumen() {
       <Seccion numero={4} titulo="Análisis gráfico">
         <div className="grid gap-4 md:grid-cols-2 print:grid-cols-2">
           <div className="md:col-span-2 print:col-span-2">
-            <Panel titulo="Egresados por promoción">
+            <Panel titulo="Egresados por promoción" lectura={lecturas.promociones} metodo={METODOS.promociones}>
               <ColumnChart items={r.cohorts} height={170} showValues />
             </Panel>
           </div>
-          <Panel titulo="Situación laboral">
+          <Panel titulo="Situación laboral" lectura={lecturas.estados} metodo={METODOS.estados}>
             <BarList items={estados} />
           </Panel>
-          <Panel titulo="Sectores de inserción">
+          <Panel titulo="Sectores de inserción" lectura={lecturas.sectores} metodo={METODOS.sectores}>
             {r.sectors.length ? <BarList items={r.sectors} /> : <p className="text-sm text-muted-foreground">Sin datos.</p>}
           </Panel>
         </div>
@@ -197,6 +257,7 @@ function Resumen() {
             </tbody>
           </table>
         )}
+        <p className="text-xs text-muted-foreground"><span className="font-semibold">Cómo se calcula: </span>{METODOS.encuestas}</p>
       </Seccion>
 
       <Seccion numero={6} titulo="Recomendaciones">

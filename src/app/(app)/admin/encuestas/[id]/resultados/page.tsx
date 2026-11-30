@@ -1,7 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Download, MessageSquareText, Smile, Target, Users } from "lucide-react";
+import { FileSpreadsheet, FileType, MessageSquareText, Smile, Target, Users } from "lucide-react";
+import { toast } from "sonner";
+import { FigureInsight } from "@/components/insight/figure-insight";
+import { exportarResultadosExcel, exportarResultadosWord, lecturaPregunta, metodoPregunta } from "@/lib/export-survey";
 import { useParams } from "next/navigation";
 import { SurveySummaryCard } from "@/components/ai/survey-summary";
 import { BarList, StatCard } from "@/components/dashboard/charts";
@@ -11,7 +14,7 @@ import { ErrorState, LoadingState } from "@/components/states";
 import { SurveyStatusBadge } from "@/components/status-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { apiErrorMessage } from "@/lib/graduates";
 import {
@@ -38,6 +41,17 @@ function ResumenPregunta({ q, indice }: { q: QuestionSummary; indice: number }) 
             <span className="font-medium text-foreground">· Promedio {q.average.toFixed(2)} / 5</span>
           )}
         </CardDescription>
+        <CardAction>
+          <FigureInsight spec={{
+            title: q.text,
+            description: `${QUESTION_TYPE_LABELS[q.type]} · ${q.answered} respuestas`,
+            method: metodoPregunta(q),
+            reading: lecturaPregunta(q),
+            data: q.type === "TEXT"
+              ? { respuestas: q.texts.slice(0, 80) }
+              : { items: q.options.map((o) => ({ label: o.option, value: o.count, percentage: o.percentage })), promedio: q.average },
+          }} />
+        </CardAction>
       </CardHeader>
       <CardContent>
         {q.type === "TEXT" ? (
@@ -87,10 +101,20 @@ function Resultados({ id }: { id: string }) {
           </span>
         }
         actions={
-          <Button variant="outline" disabled title="Disponible próximamente">
-            <Download aria-hidden />
-            Exportar
-          </Button>
+          <>
+            <Button variant="outline" onClick={() =>
+              void exportarResultadosExcel(data).then(() => toast.success("Excel descargado"), () => toast.error("No se pudo generar el Excel"))}>
+              <FileSpreadsheet aria-hidden />
+              Excel
+            </Button>
+            <Button variant="outline" onClick={() => { exportarResultadosWord(data); toast.success("Documento Word descargado"); }}>
+              <FileType aria-hidden />
+              Word
+            </Button>
+            <Button variant="outline" onClick={() => window.print()}>
+              PDF
+            </Button>
+          </>
         }
       />
 

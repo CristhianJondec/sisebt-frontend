@@ -1,7 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Briefcase, FileUp, Loader2, Sparkles, UserRound, Wrench } from "lucide-react";
+import { Briefcase, Download, FileSpreadsheet, FileUp, Loader2, Sparkles, UserRound, Wrench } from "lucide-react";
+import { EXCEL_ACCEPT, descargarPlantillaPersonal, leerExcelPersonal } from "@/lib/excel-import";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -57,6 +58,23 @@ function valor(campo: keyof CvDraft["profile"], v: string | number): string {
 
 /** Campos opcionales que se completan en un perfil existente si están vacíos. */
 const OPCIONALES = ["phone", "birthDate", "city"] as const;
+/** Campos que se pueden reemplazar si el archivo trae un valor distinto (DNI y código no: son la identidad). */
+const REEMPLAZABLES = ["firstName", "lastName", "phone", "birthDate", "city", "program", "admissionYear", "graduationDate", "degree"] as const;
+
+function actual(perfil: GraduateProfile, c: (typeof REEMPLAZABLES)[number]): string {
+  if (c === "birthDate" || c === "graduationDate") return toDateInput(perfil[c]);
+  return String(perfil[c] ?? "");
+}
+
+/** Campos donde el borrador trae un valor distinto al guardado (y el guardado no está vacío). */
+export function camposDistintos(draft: CvDraft, perfil: GraduateProfile) {
+  return REEMPLAZABLES.filter((c) => {
+    const nuevo = draft.profile[c];
+    if (nuevo === undefined || nuevo === "") return false;
+    const previo = actual(perfil, c);
+    return previo !== "" && previo.toLowerCase() !== String(nuevo).toLowerCase();
+  });
+}
 
 function Seccion({ icon: Icon, titulo, children, control }: {
   icon: typeof Sparkles; titulo: string; children: ReactNode; control?: ReactNode;
@@ -82,7 +100,7 @@ function Seccion({ icon: Icon, titulo, children, control }: {
 export async function aplicarBorrador(
   draft: CvDraft,
   perfil: GraduateProfile,
-  opciones: { datos: boolean; extras: boolean; experiencias: boolean },
+  opciones: { datos: boolean; extras: boolean; experiencias: boolean; reemplazar?: boolean },
   /** Si es un PDF y el perfil aún no tiene CV, se guarda también como CV. */
   archivo?: File,
 ): Promise<string[]> {
@@ -92,7 +110,10 @@ export async function aplicarBorrador(
     const faltantes = Object.fromEntries(
       OPCIONALES.filter((c) => !perfil[c] && draft.profile[c]).map((c) => [c, draft.profile[c]]),
     );
-    if (Object.keys(faltantes).length > 0) {
+    const cambios = opciones.reemplazar
+      ? Object.fromEntries(camposDistintos(draft, perfil).map((c) => [c, draft.profile[c]]))
+      : {};
+    if (Object.keys(faltantes).length > 0 || Object.keys(cambios).length > 0) {
       await saveMyProfile({
         dataConsent: true,
         firstName: perfil.firstName,
@@ -107,8 +128,9 @@ export async function aplicarBorrador(
         graduationDate: toDateInput(perfil.graduationDate),
         degree: perfil.degree,
         ...faltantes,
+        ...cambios,
       });
-      hecho.push("datos de contacto");
+      hecho.push(Object.keys(cambios).length ? "datos personales y académicos" : "datos de contacto");
     }
   }
 
@@ -144,14 +166,17 @@ export function CvImport({ profile, onPrefill }: CvImportProps) {
   const input = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<CvDraft | null>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
-  const [opciones, setOpciones] = useState({ datos: true, extras: true, experiencias: true });
+  const [opciones, setOpciones] = useState({ datos: true, extras: true, experiencias: true, reemplazar: true });
+  const excel = useRef<HTMLInputElement>(null);
+  const [origen, setOrigen] = useState<"CV" | "Excel">("CV");
+  const [leyendoExcel, setLeyendoExcel] = useState(false);
   const estado = useQuery({ queryKey: AI_STATUS_QUERY_KEY, queryFn: fetchAiStatus, staleTime: 5 * 60_000 });
 
   const leer = useMutation({
     mutationFn: parseCv,
     onSuccess: (d) => {
-      setDraft(d);
-      setOpciones({ datos: true, extras: true, experiencias: true });
+      setOrigen("CV");
+      mostrar(d, "CV");
     },
     onError: (error) => toast.error(apiErrorMessage(error, "No se pudo analizar el CV")),
   });
@@ -170,7 +195,34 @@ export function CvImport({ profile, onPrefill }: CvImportProps) {
     },
   });
 
-  if (!estado.data?.enabled) return null;
+  const iaActiva = estado.data?.enabled === true;
+
+  function mostrar(d: CvDraft, o: "CV" | "Excel") {
+    const vacio = Object.keys(d.profile).length === 0 && d.experiences.length === 0 && !hayExtras(d.extras);
+    if (vacio) {
+      toast.error(`No se encontraron datos en el ${o === "Excel" ? "Excel" : "archivo"}`, {
+        description: "Revisa que el archivo tenga texto legible o usa la plantilla de Excel.",
+      });
+      return;
+    }
+    setDraft(d);
+    setOpciones({ datos: true, extras: true, experiencias: true, reemplazar: true });
+  }
+
+  async function elegirExcel(file: File | undefined) {
+    if (!file) return;
+    setLeyendoExcel(true);
+    try {
+      const d = await leerExcelPersonal(file);
+      setOrigen("Excel");
+      setArchivo(null);
+      mostrar(d, "Excel");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo leer el Excel");
+    } finally {
+      setLeyendoExcel(false);
+    }
+  }
 
   function elegir(file: File | undefined) {
     if (!file) return;
@@ -187,7 +239,7 @@ export function CvImport({ profile, onPrefill }: CvImportProps) {
     if (!profile) {
       onPrefill?.(draft);
       setDraft(null);
-      toast.success("Formulario completado con tu CV", {
+      toast.success(`Formulario completado con tu ${origen}`, {
         description: "Revisa los datos, acepta el consentimiento y guarda.",
       });
       return;
@@ -200,6 +252,7 @@ export function CvImport({ profile, onPrefill }: CvImportProps) {
     : [];
   const nuevas = draft && profile ? nuevasExperiencias(draft.experiences, profile.experiences) : draft?.experiences ?? [];
   const faltantes = profile ? OPCIONALES.filter((c) => !profile[c] && draft?.profile[c]) : [];
+  const distintos = profile && draft ? camposDistintos(draft, profile) : [];
   const x = draft?.extras;
 
   const casilla = (clave: keyof typeof opciones, visible: boolean) =>
@@ -216,19 +269,34 @@ export function CvImport({ profile, onPrefill }: CvImportProps) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Sparkles aria-hidden className="size-4 text-primary" />
-            Autocompletar con IA
+            {profile ? "Actualiza tus datos desde un archivo" : "Autocompletar mi perfil"}
           </CardTitle>
           <CardDescription>
-            Sube tu CV (PDF o foto, máx. {CV_MAX_MB} MB) y la IA llenará tu perfil por ti. Revisarás todo antes de
-            guardar. El archivo se analiza con Google Gemini; si es un PDF y aún no tienes CV adjunto, se guarda como tu CV.
+            {iaActiva
+              ? <>Sube tu CV (PDF o foto, máx. {CV_MAX_MB} MB) y la IA llenará tu perfil, o usa la plantilla de Excel. </>
+              : <>Descarga la plantilla de Excel, llénala y súbela para completar tu perfil de una vez. </>}
+            Revisarás todo antes de guardar{profile ? " y puedes repetirlo cada vez que cambies de trabajo" : ""}.
+            {iaActiva && " El CV se analiza con Google Gemini; si es un PDF y aún no tienes CV adjunto, se guarda como tu CV."}
           </CardDescription>
-          <CardAction>
+          <CardAction className="flex flex-wrap justify-end gap-2">
             <input ref={input} type="file" accept={CV_ACCEPT} className="hidden"
               onChange={(e) => { elegir(e.target.files?.[0]); e.target.value = ""; }} />
-            <Button onClick={() => input.current?.click()} disabled={leer.isPending}>
-              {leer.isPending ? <Loader2 aria-hidden className="animate-spin" /> : <FileUp aria-hidden />}
-              {leer.isPending ? "Analizando CV..." : "Subir CV"}
+            <input ref={excel} type="file" accept={EXCEL_ACCEPT} className="hidden"
+              onChange={(e) => { void elegirExcel(e.target.files?.[0]); e.target.value = ""; }} />
+            <Button variant="ghost" size="sm" onClick={() => void descargarPlantillaPersonal()}>
+              <Download aria-hidden />
+              Plantilla Excel
             </Button>
+            <Button variant="outline" onClick={() => excel.current?.click()} disabled={leyendoExcel}>
+              {leyendoExcel ? <Loader2 aria-hidden className="animate-spin" /> : <FileSpreadsheet aria-hidden />}
+              Subir Excel
+            </Button>
+            {iaActiva && (
+              <Button onClick={() => input.current?.click()} disabled={leer.isPending}>
+                {leer.isPending ? <Loader2 aria-hidden className="animate-spin" /> : <FileUp aria-hidden />}
+                {leer.isPending ? "Analizando CV..." : "Subir CV"}
+              </Button>
+            )}
           </CardAction>
         </CardHeader>
       </Card>
@@ -237,9 +305,9 @@ export function CvImport({ profile, onPrefill }: CvImportProps) {
         wide
         open={draft !== null}
         onClose={() => !aplicar.isPending && setDraft(null)}
-        title="Esto encontramos en tu CV"
+        title={`Esto encontramos en tu ${origen}`}
         description={profile
-          ? "Elige qué aplicar. Solo se completa lo que falta: no se reemplaza lo que ya registraste."
+          ? "Elige qué aplicar. Lo que falta se completa; lo que cambió se actualiza solo si lo marcas."
           : "Se rellenará el formulario de registro para que lo revises."}
         footer={
           <>
@@ -253,17 +321,25 @@ export function CvImport({ profile, onPrefill }: CvImportProps) {
       >
         {draft && (
           <div className="flex flex-col gap-3 text-sm">
-            <Seccion icon={UserRound} titulo="Datos personales y académicos" control={casilla("datos", faltantes.length > 0)}>
+            <Seccion icon={UserRound} titulo="Datos personales y académicos" control={casilla("datos", faltantes.length > 0 || distintos.length > 0)}>
               {campos.length === 0 ? (
                 <p className="text-muted-foreground">No se detectaron datos personales.</p>
               ) : (
                 <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">
                   {campos.map(([c, v]) => {
-                    const seAplica = !profile || (faltantes as string[]).includes(c);
+                    const cambia = (distintos as string[]).includes(c);
+                    const seAplica = !profile || (faltantes as string[]).includes(c) || (cambia && opciones.reemplazar);
                     return (
                       <div key={c} className={`flex justify-between gap-2 ${seAplica ? "" : "opacity-50"}`}>
                         <dt className="text-muted-foreground">{ETIQUETAS[c]}</dt>
-                        <dd className="truncate text-right font-medium">{valor(c, v)}</dd>
+                        <dd className="truncate text-right font-medium">
+                          {cambia && profile && (
+                            <span className="mr-1 font-normal text-muted-foreground line-through">
+                              {valor(c, (c === "birthDate" || c === "graduationDate" ? toDateInput(profile[c]) : profile[c]) as string | number)}
+                            </span>
+                          )}
+                          {valor(c, v)}
+                        </dd>
                       </div>
                     );
                   })}
@@ -272,9 +348,17 @@ export function CvImport({ profile, onPrefill }: CvImportProps) {
               {profile && (
                 <p className="text-xs text-muted-foreground">
                   {faltantes.length
-                    ? "Se completarán teléfono, nacimiento o ciudad si los tienes vacíos."
-                    : "Tus datos personales ya están completos: no se cambiarán."}
+                    ? "Se completarán teléfono, nacimiento o ciudad si los tienes vacíos. "
+                    : ""}
+                  {distintos.length === 0 && faltantes.length === 0 && "Tus datos personales ya coinciden: no se cambiarán."}
                 </p>
+              )}
+              {profile && distintos.length > 0 && (
+                <Label className="flex items-center gap-2 text-xs font-normal">
+                  <Checkbox checked={opciones.reemplazar}
+                    onCheckedChange={(v) => setOpciones((o) => ({ ...o, reemplazar: v, datos: v || faltantes.length > 0 ? true : o.datos }))} />
+                  Actualizar {distintos.length} dato(s) que cambiaron (tachado = valor actual). El DNI y el código no se modifican.
+                </Label>
               )}
             </Seccion>
 

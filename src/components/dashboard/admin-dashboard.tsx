@@ -18,6 +18,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { BarList, ColumnChart, StatCard } from "@/components/dashboard/charts";
 import { SystemStatus } from "@/components/dashboard/system-status";
+import { FigureInsight } from "@/components/insight/figure-insight";
+import { leerSerie } from "@/lib/insight";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { SurveyStatusBadge } from "@/components/status-badges";
@@ -95,6 +97,41 @@ export function AdminDashboard() {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 5);
 
+  const figuras = {
+    promociones: {
+      title: "Egresados por promoción",
+      description: `Últimos ${PROMOCIONES_VISIBLES} años según la fecha de egreso`,
+      method: "Se cuenta cada perfil de egresado según el año de su fecha de egreso. Solo aparecen quienes ya se registraron en el sistema, por eso refleja la cobertura del seguimiento y no el total de egresados de la escuela.",
+      data: { items: m?.promociones ?? [] },
+      reading: leerSerie(m?.promociones ?? []),
+    },
+    estados: {
+      title: "Situación laboral",
+      description: "Distribución actual de los egresados",
+      method: "Cada egresado se clasifica por su experiencia marcada como actual: por cuenta propia = independiente; en relación de dependencia = empleado; sin experiencia actual = desempleado. Empleabilidad = (empleados + independientes) / total.",
+      data: { items: m?.estados ?? [], empleabilidad: m?.empleabilidad },
+    },
+    programas: {
+      title: "Programas con más egresados",
+      description: "Top 5 por número de perfiles",
+      method: "Conteo de perfiles por programa de estudios. El nombre del programa se normaliza con un catálogo para no duplicar variantes (tildes, mayúsculas).",
+      data: { items: m?.programas ?? [] },
+    },
+    encuestas: {
+      title: "Encuestas recientes",
+      description: "Estado y participación de las últimas encuestas",
+      method: "Las 5 encuestas creadas más recientemente con su estado (borrador, publicada, cerrada) y el número de respuestas recibidas.",
+      data: { items: recientes.map((x) => ({ label: x.title, value: x.responseCount })), estados: recientes.map((x) => ({ titulo: x.title, estado: x.status, periodo: x.period })) },
+      reading: recientes.length
+        ? [
+            `${activas} encuesta(s) publicadas en este momento y ${respuestas} respuestas acumuladas en total.`,
+            ...recientes.filter((x) => x.status === "PUBLISHED" && x.responseCount === 0).map((x) => `«${x.title}» está publicada pero aún no tiene respuestas.`),
+            ...recientes.filter((x) => x.status === "DRAFT").map((x) => `«${x.title}» sigue en borrador: los egresados todavía no la ven.`),
+          ]
+        : ["Aún no hay encuestas."],
+    },
+  };
+
   return (
     <>
       <PageHeader
@@ -132,6 +169,7 @@ export function AdminDashboard() {
           <CardHeader>
             <CardTitle>Egresados por promoción</CardTitle>
             <CardDescription>Últimos {PROMOCIONES_VISIBLES} años según la fecha de egreso</CardDescription>
+            {m && m.total > 0 && <CardAction><FigureInsight spec={figuras.promociones} /></CardAction>}
           </CardHeader>
           <CardContent>
             {egresados.isPending ? (
@@ -148,6 +186,7 @@ export function AdminDashboard() {
           <CardHeader>
             <CardTitle>Situación laboral</CardTitle>
             <CardDescription>Distribución actual de los egresados</CardDescription>
+            {m && m.total > 0 && <CardAction><FigureInsight spec={figuras.estados} /></CardAction>}
           </CardHeader>
           <CardContent>
             {egresados.isPending ? (
@@ -166,7 +205,8 @@ export function AdminDashboard() {
           <CardHeader>
             <CardTitle>Encuestas recientes</CardTitle>
             <CardDescription>Estado y participación de las últimas encuestas</CardDescription>
-            <CardAction>
+            <CardAction className="flex gap-1">
+              {recientes.length > 0 && <FigureInsight spec={figuras.encuestas} />}
               <Link href="/admin/encuestas" className={buttonVariants({ variant: "ghost", size: "sm" })}>
                 Ver todas
                 <ArrowUpRight aria-hidden />
@@ -214,6 +254,7 @@ export function AdminDashboard() {
           <CardHeader>
             <CardTitle>Programas con más egresados</CardTitle>
             <CardDescription>Top 5 por número de perfiles</CardDescription>
+            {m && m.programas.length > 0 && <CardAction><FigureInsight spec={figuras.programas} /></CardAction>}
           </CardHeader>
           <CardContent>
             {m && m.programas.length > 0 ? (

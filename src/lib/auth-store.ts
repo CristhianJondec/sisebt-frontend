@@ -1,3 +1,4 @@
+import { borrarBorradores } from "@/lib/use-draft";
 import { create } from "zustand";
 import { type StateStorage, createJSONStorage, persist } from "zustand/middleware";
 
@@ -38,7 +39,11 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       setSession: ({ accessToken, user }) => set({ token: accessToken, user }),
       setUser: (user) => set({ user }),
-      clearSession: () => set({ token: null, user: null }),
+      clearSession: () => {
+        // Borradores de formularios: pueden tener datos personales.
+        borrarBorradores();
+        set({ token: null, user: null });
+      },
     }),
     {
       name: "sisebt-auth",

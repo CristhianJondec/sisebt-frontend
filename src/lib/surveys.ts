@@ -208,3 +208,59 @@ export function formatDateTime(iso: string | null): string {
 export function audienceLabel(targetCohort: number | null): string {
   return targetCohort === null ? "Todos los egresados" : `Promoción ${targetCohort}`;
 }
+
+// ------------------------------------------------------------- plantillas
+
+export interface TemplateQuestion {
+  text: string;
+  type: QuestionType;
+  options: string[];
+  required: boolean;
+}
+
+export interface SurveyTemplate {
+  id: string;
+  name: string;
+  description: string | null;
+  builtIn: boolean;
+  questions: TemplateQuestion[];
+  createdAt: string | null;
+}
+
+export const TEMPLATES_QUERY_KEY = ["surveys", "templates"] as const;
+
+export async function fetchTemplates(): Promise<SurveyTemplate[]> {
+  const { data } = await apiClient.get<SurveyTemplate[]>("/surveys/templates");
+  return data;
+}
+
+export async function createTemplate(input: {
+  name: string;
+  description?: string;
+  questions: TemplateQuestion[];
+}): Promise<SurveyTemplate> {
+  const { data } = await apiClient.post<SurveyTemplate>("/surveys/templates", input);
+  return data;
+}
+
+export async function deleteTemplate(id: string): Promise<void> {
+  await apiClient.delete(`/surveys/templates/${id}`);
+}
+
+export async function createSurveyFromTemplate(input: SurveyInput & { templateId: string }): Promise<SurveyDetail> {
+  const { data } = await apiClient.post<SurveyDetail>("/surveys/from-template", input);
+  return data;
+}
+
+export async function saveSurveyAsTemplate(
+  surveyId: string,
+  input: { name: string; description?: string },
+): Promise<SurveyTemplate> {
+  const { data } = await apiClient.post<SurveyTemplate>(`/surveys/${surveyId}/save-as-template`, input);
+  return data;
+}
+
+/** Periodo académico sugerido (p. ej. 2026-II) para no tener que escribirlo. */
+export function periodoActual(fecha = new Date()): string {
+  return `${fecha.getFullYear()}-${fecha.getMonth() < 6 ? "I" : "II"}`;
+}

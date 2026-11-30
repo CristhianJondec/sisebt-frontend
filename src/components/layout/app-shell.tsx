@@ -17,8 +17,7 @@ import {
   Menu,
   UserRound,
   UsersRound,
-  X,
-} from "lucide-react";
+  X, ShieldCheck } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -63,7 +62,10 @@ const NAVEGACION: Record<Role, NavSection[]> = {
     },
     {
       title: "Análisis",
-      items: [{ href: "/admin/reportes", label: "Reportes", icon: BarChart3 }],
+      items: [
+        { href: "/admin/reportes", label: "Reportes", icon: BarChart3 },
+        { href: "/admin/auditoria", label: "Auditoría y seguimiento", icon: ShieldCheck },
+      ],
     },
     {
       title: "Sistema",
@@ -212,7 +214,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-svh w-full">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r bg-sidebar lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r bg-sidebar lg:flex print:hidden">
         <Sidebar />
       </aside>
 
@@ -234,8 +236,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/85 px-4 backdrop-blur sm:px-6 lg:px-10">
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-64 print:pl-0">
+        <header className="sticky top-0 z-30 flex print:hidden h-14 items-center gap-3 border-b bg-background/85 px-4 backdrop-blur sm:px-6 lg:px-10">
           <Button variant="ghost" size="icon-sm" aria-label="Abrir menú" className="lg:hidden"
             onClick={() => setMenuAbierto(true)}>
             <Menu aria-hidden />

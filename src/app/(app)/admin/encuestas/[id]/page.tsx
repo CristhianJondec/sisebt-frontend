@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   BarChart3,
+  LayoutTemplate,
   Lock,
   Pencil,
   Plus,
@@ -41,6 +42,8 @@ import {
   publishSurvey,
   reorderQuestions,
   surveyKey,
+  TEMPLATES_QUERY_KEY,
+  saveSurveyAsTemplate,
 } from "@/lib/surveys";
 
 const ANIO_ACTUAL = new Date().getFullYear();
@@ -250,6 +253,15 @@ function EditorEncuesta({ id }: { id: string }) {
     onError: (error) => toast.error(apiErrorMessage(error)),
   });
 
+  const comoPlantilla = useMutation({
+    mutationFn: (name: string) => saveSurveyAsTemplate(id, { name }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: TEMPLATES_QUERY_KEY });
+      toast.success("Guardada como plantilla: la verás al crear una nueva encuesta");
+    },
+    onError: (error) => toast.error(apiErrorMessage(error)),
+  });
+
   if (isPending) return <LoadingState />;
   if (isError) return <ErrorState>{apiErrorMessage(error)}</ErrorState>;
 
@@ -273,6 +285,16 @@ function EditorEncuesta({ id }: { id: string }) {
         }
         actions={
           <>
+            {survey.questions.some((q) => !q.isSatisfaction) && (
+              <Button variant="outline" disabled={comoPlantilla.isPending}
+                onClick={() => {
+                  const nombre = window.prompt("Nombre de la plantilla", survey.title);
+                  if (nombre?.trim()) comoPlantilla.mutate(nombre.trim());
+                }}>
+                <LayoutTemplate aria-hidden />
+                Guardar como plantilla
+              </Button>
+            )}
             {survey.status !== "DRAFT" && (
               <Link href={`/admin/encuestas/${id}/resultados`} className={buttonVariants()}>
                 <BarChart3 aria-hidden />

@@ -24,12 +24,16 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { apiErrorMessage } from "@/lib/graduates";
+import { TemplateManager, TemplatePicker } from "@/components/surveys/templates";
 import {
   SURVEYS_QUERY_KEY,
   type SurveyStatus,
+  type SurveyTemplate,
   audienceLabel,
   createSurvey,
+  createSurveyFromTemplate,
   fetchSurveys,
+  periodoActual,
 } from "@/lib/surveys";
 import { cn } from "@/lib/utils";
 
@@ -37,11 +41,20 @@ function NuevaEncuesta({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [title, setTitle] = useState("");
-  const [period, setPeriod] = useState("");
+  const [period, setPeriod] = useState(periodoActual());
   const [description, setDescription] = useState("");
+  const [plantilla, setPlantilla] = useState<SurveyTemplate | null>(null);
+  const [errores, setErrores] = useState<{ title?: string; period?: string }>({});
+
+  function elegir(t: SurveyTemplate | null) {
+    // El título se sugiere desde la plantilla solo si aún no se escribió uno.
+    if (t && (!title || title === plantilla?.name)) setTitle(t.name);
+    setPlantilla(t);
+  }
 
   const mutacion = useMutation({
-    mutationFn: createSurvey,
+    mutationFn: (input: { title: string; period: string; description?: string }) =>
+      plantilla ? createSurveyFromTemplate({ ...input, templateId: plantilla.id }) : createSurvey(input),
     onSuccess: async (encuesta) => {
       await queryClient.invalidateQueries({ queryKey: SURVEYS_QUERY_KEY });
       toast.success("Encuesta creada en borrador");
@@ -52,6 +65,12 @@ function NuevaEncuesta({ onClose }: { onClose: () => void }) {
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
+    const err = {
+      ...(title.trim() ? {} : { title: "Escribe un título" }),
+      ...(period.trim() ? {} : { period: "Indica el periodo (p. ej. 2026-II)" }),
+    };
+    setErrores(err);
+    if (Object.keys(err).length) return;
     mutacion.mutate({ title, period, description: description.trim() || undefined });
   }
 
@@ -64,17 +83,22 @@ function NuevaEncuesta({ onClose }: { onClose: () => void }) {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={enviar} className="grid gap-5 sm:grid-cols-[2fr_1fr]">
+        <form onSubmit={enviar} noValidate className="grid gap-5 sm:grid-cols-[2fr_1fr]">
+          <div className="sm:col-span-2">
+            <TemplatePicker value={plantilla?.id ?? null} onChange={elegir} />
+          </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="title">Título *</Label>
-            <Input id="title" required maxLength={150} value={title}
+            <Input id="title" maxLength={150} value={title} aria-invalid={errores.title ? true : undefined}
               placeholder="Seguimiento de egresados 2026"
               onChange={(e) => setTitle(e.target.value)} />
+            {errores.title && <p className="text-xs text-destructive">{errores.title}</p>}
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="period">Periodo *</Label>
-            <Input id="period" required maxLength={30} placeholder="2026-I" value={period}
+            <Input id="period" maxLength={30} placeholder="2026-I" value={period} aria-invalid={errores.period ? true : undefined}
               onChange={(e) => setPeriod(e.target.value)} />
+            {errores.period && <p className="text-xs text-destructive">{errores.period}</p>}
           </div>
           <div className="flex flex-col gap-2 sm:col-span-2">
             <Label htmlFor="description">Descripción</Label>
@@ -83,7 +107,9 @@ function NuevaEncuesta({ onClose }: { onClose: () => void }) {
           </div>
           <div className="flex justify-end gap-2 sm:col-span-2">
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={mutacion.isPending}>Crear borrador</Button>
+            <Button type="submit" disabled={mutacion.isPending}>
+              {plantilla ? `Crear con «${plantilla.name}»` : "Crear borrador"}
+            </Button>
           </div>
         </form>
       </CardContent>
@@ -124,6 +150,7 @@ function ListadoEncuestas() {
       />
 
       {creando && <NuevaEncuesta onClose={() => setCreando(false)} />}
+      {!creando && <TemplateManager />}
 
       <Card className="gap-0 py-0">
         <div className="flex gap-1 overflow-x-auto border-b p-2">

@@ -1,7 +1,10 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronRight, Download, GraduationCap, Search } from "lucide-react";
+import { ChevronRight, Download, FileType, GraduationCap, Search } from "lucide-react";
+import { ImportGraduates } from "@/components/graduates/import-graduates";
+import { FigureInsight } from "@/components/insight/figure-insight";
+import { exportarReporteWord } from "@/lib/export-word";
 import Link from "next/link";
 import { useDeferredValue, useState } from "react";
 import { toast } from "sonner";
@@ -77,10 +80,49 @@ function ListadoEgresados() {
       title="Egresados"
       description="Directorio de egresados con su situación laboral y tiempo de inserción."
       actions={
-        <Button variant="outline" onClick={exportar} disabled={!data?.length || exportando}>
-          <Download aria-hidden />
-          {exportando ? "Generando..." : "Exportar Excel"}
-        </Button>
+        <>
+          {data && data.length > 0 && (
+            <FigureInsight label="Interpretar tabla" spec={{
+              title: "Directorio de egresados",
+              description: `${data.length} egresados en la vista actual`,
+              method: "Cada fila es un perfil registrado. El estado laboral sale de la experiencia marcada como actual y la inserción son los meses entre el egreso y el primer empleo posterior. Los filtros de arriba cambian qué filas se consideran.",
+              data: {
+                items: (["EMPLOYED", "INDEPENDENT", "UNEMPLOYED"] as const).map((e) => ({
+                  label: EMPLOYMENT_STATUS_LABELS[e],
+                  value: data.filter((g) => g.employmentStatus === e).length,
+                })),
+                insercionPromedio: (() => {
+                  const m = data.map((g) => g.insertionMonths).filter((x): x is number => x !== null);
+                  return m.length ? Math.round((m.reduce((a, b) => a + b, 0) / m.length) * 10) / 10 : null;
+                })(),
+              },
+            }} />
+          )}
+          <ImportGraduates />
+          <Button variant="outline" disabled={!data?.length} onClick={() => {
+            if (!data) return;
+            exportarReporteWord({
+              titulo: "Directorio de egresados",
+              subtitulo: `${data.length} egresados`,
+              secciones: [{
+                titulo: "Egresados",
+                tabla: {
+                  columnas: ["Egresado", "DNI", "Programa", "Egreso", "Estado laboral", "Inserción (meses)"],
+                  filas: data.map((g) => [`${g.lastName}, ${g.firstName}`, g.dni, g.program, g.graduationDate.slice(0, 10), EMPLOYMENT_STATUS_LABELS[g.employmentStatus], g.insertionMonths ?? "—"]),
+                },
+                metodo: "Estado laboral según la experiencia actual declarada; inserción = meses entre la fecha de egreso y el primer empleo posterior.",
+              }],
+            });
+            toast.success("Documento Word descargado");
+          }}>
+            <FileType aria-hidden />
+            Word
+          </Button>
+          <Button variant="outline" onClick={exportar} disabled={!data?.length || exportando}>
+            <Download aria-hidden />
+            {exportando ? "Generando..." : "Exportar Excel"}
+          </Button>
+        </>
       }
     />
     <Card className="gap-0 py-0">

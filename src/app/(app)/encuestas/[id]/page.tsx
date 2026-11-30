@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { apiErrorMessage } from "@/lib/graduates";
+import { useBorrador } from "@/lib/use-draft";
 import {
   type GraduateSurvey,
   MY_SURVEYS_QUERY_KEY,
@@ -111,7 +112,8 @@ function validar(survey: GraduateSurvey, respuestas: Respuestas): Record<string,
 function FormularioEncuesta({ survey }: { survey: GraduateSurvey }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [respuestas, setRespuestas] = useState<Respuestas>({});
+  // Autoguardado: si se corta la conexión o falla el envío, no se pierde nada.
+  const [respuestas, setRespuestas, limpiarBorrador, restaurado] = useBorrador<Respuestas>(`encuesta-${survey.id}`, {});
   const [errores, setErrores] = useState<Record<string, string>>({});
 
   const mutacion = useMutation({
@@ -124,6 +126,7 @@ function FormularioEncuesta({ survey }: { survey: GraduateSurvey }) {
         })),
       ),
     onSuccess: async () => {
+      limpiarBorrador();
       await queryClient.invalidateQueries({ queryKey: MY_SURVEYS_QUERY_KEY });
       toast.success("¡Gracias! Tus respuestas fueron enviadas");
       router.push("/encuestas");
@@ -142,8 +145,12 @@ function FormularioEncuesta({ survey }: { survey: GraduateSurvey }) {
     evento.preventDefault();
     const encontrados = validar(survey, respuestas);
     setErrores(encontrados);
-    if (Object.keys(encontrados).length > 0) {
-      toast.error("Responde las preguntas obligatorias marcadas");
+    const faltan = Object.keys(encontrados);
+    if (faltan.length > 0) {
+      toast.error(`Te falta${faltan.length === 1 ? "" : "n"} ${faltan.length} pregunta${faltan.length === 1 ? "" : "s"} obligatoria${faltan.length === 1 ? "" : "s"}`, {
+        description: "Tus respuestas se guardaron; te llevamos a la primera pendiente.",
+      });
+      document.getElementById(`q-${faltan[0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     mutacion.mutate();
@@ -166,9 +173,12 @@ function FormularioEncuesta({ survey }: { survey: GraduateSurvey }) {
         </span>
         <Progress className="flex-1" value={(contestadas / Math.max(survey.questions.length, 1)) * 100}
           aria-label="Progreso de la encuesta" />
+        <span className="hidden text-xs text-muted-foreground sm:block">
+          {restaurado ? "Recuperamos tus respuestas" : "Se guarda automáticamente"}
+        </span>
       </div>
       {survey.questions.map((q, i) => (
-        <Card key={q.id} className={errores[q.id] ? "border-destructive/40" : undefined}>
+        <Card key={q.id} id={`q-${q.id}`} className={errores[q.id] ? "scroll-mt-28 border-destructive/40" : "scroll-mt-28"}>
           <CardContent className="flex gap-4">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary tabular-nums">
               {i + 1}

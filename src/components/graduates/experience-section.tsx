@@ -61,8 +61,11 @@ function ExperienceForm({ experience, onClose }: ExperienceFormProps) {
   const [datos, setDatos] = useState<ExperienceInput>(() =>
     experience ? desdeExperiencia(experience) : VACIA,
   );
-  const set = <K extends keyof ExperienceInput>(campo: K, valor: ExperienceInput[K]) =>
+  const [errores, setErrores] = useState<Partial<Record<keyof ExperienceInput, string>>>({});
+  const set = <K extends keyof ExperienceInput>(campo: K, valor: ExperienceInput[K]) => {
     setDatos((previo) => ({ ...previo, [campo]: valor }));
+    setErrores((e) => ({ ...e, [campo]: undefined }));
+  };
 
   const mutacion = useMutation({
     mutationFn: (input: ExperienceInput) =>
@@ -73,13 +76,23 @@ function ExperienceForm({ experience, onClose }: ExperienceFormProps) {
       toast.success(experience ? "Experiencia actualizada" : "Experiencia agregada");
       onClose();
     },
-    onError: (error) => toast.error(apiErrorMessage(error)),
+    onError: (error) =>
+      toast.error(apiErrorMessage(error), { description: "Tus datos siguen en el formulario." }),
   });
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    if (!datos.isCurrent && datos.endDate && datos.endDate < datos.startDate) {
-      toast.error("La fecha de fin debe ser igual o posterior a la de inicio");
+    const e: Partial<Record<keyof ExperienceInput, string>> = {};
+    if (!datos.company.trim()) e.company = "Escribe la empresa";
+    if (!datos.position.trim()) e.position = "Escribe el cargo";
+    if (!datos.sector.trim()) e.sector = "Indica el sector (p. ej. Tecnología)";
+    if (!datos.startDate) e.startDate = "Indica cuándo empezaste (si no recuerdas el día, usa el 1)";
+    if (!datos.isCurrent && !datos.endDate) e.endDate = "Indica la fecha de fin o marca «Trabajo actual»";
+    if (!datos.isCurrent && datos.endDate && datos.startDate && datos.endDate < datos.startDate)
+      e.endDate = "Debe ser igual o posterior a la fecha de inicio";
+    setErrores(e);
+    if (Object.keys(e).length) {
+      toast.error("Revisa los campos marcados", { description: "No se borró nada de lo que escribiste." });
       return;
     }
     mutacion.mutate({
@@ -90,21 +103,24 @@ function ExperienceForm({ experience, onClose }: ExperienceFormProps) {
   }
 
   return (
-    <form onSubmit={enviar} className="grid gap-4 rounded-xl border bg-muted/30 p-5 sm:grid-cols-2">
+    <form onSubmit={enviar} noValidate className="grid gap-4 rounded-xl border bg-muted/30 p-5 sm:grid-cols-2">
       <div className="flex flex-col gap-2">
         <Label htmlFor="company">Empresa *</Label>
-        <Input id="company" required maxLength={150} value={datos.company}
+        <Input id="company" aria-invalid={errores.company ? true : undefined} maxLength={150} value={datos.company}
           onChange={(e) => set("company", e.target.value)} />
+        {errores.company && <p role="alert" className="text-xs text-destructive">{errores.company}</p>}
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="position">Cargo *</Label>
-        <Input id="position" required maxLength={150} value={datos.position}
+        <Input id="position" aria-invalid={errores.position ? true : undefined} maxLength={150} value={datos.position}
           onChange={(e) => set("position", e.target.value)} />
+        {errores.position && <p role="alert" className="text-xs text-destructive">{errores.position}</p>}
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="sector">Sector *</Label>
-        <Input id="sector" required maxLength={100} placeholder="Tecnología, Educación..."
+        <Input id="sector" aria-invalid={errores.sector ? true : undefined} maxLength={100} placeholder="Tecnología, Educación..."
           value={datos.sector} onChange={(e) => set("sector", e.target.value)} />
+        {errores.sector && <p role="alert" className="text-xs text-destructive">{errores.sector}</p>}
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="salaryRange">Rango salarial</Label>
@@ -118,14 +134,16 @@ function ExperienceForm({ experience, onClose }: ExperienceFormProps) {
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="startDate">Fecha de inicio *</Label>
-        <Input id="startDate" type="date" required value={datos.startDate}
+        <Input id="startDate" aria-invalid={errores.startDate ? true : undefined} type="date" value={datos.startDate}
           onChange={(e) => set("startDate", e.target.value)} />
+        {errores.startDate && <p role="alert" className="text-xs text-destructive">{errores.startDate}</p>}
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="endDate">Fecha de fin {datos.isCurrent ? "" : "*"}</Label>
-        <Input id="endDate" type="date" required={!datos.isCurrent} disabled={datos.isCurrent}
+        <Input id="endDate" aria-invalid={errores.endDate ? true : undefined} type="date" disabled={datos.isCurrent}
           min={datos.startDate || undefined} value={datos.isCurrent ? "" : datos.endDate}
           onChange={(e) => set("endDate", e.target.value)} />
+        {errores.endDate && <p role="alert" className="text-xs text-destructive">{errores.endDate}</p>}
       </div>
 
       <div className="flex flex-wrap gap-6 sm:col-span-2">

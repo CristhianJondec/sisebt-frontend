@@ -1,13 +1,15 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Loader2, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Caret } from "@/components/ai/streaming";
 import { Button } from "@/components/ui/button";
 import { confirmar } from "@/components/ui/confirm-dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { AI_STATUS_QUERY_KEY, type OfferDraft, draftOffer, fetchAiStatus } from "@/lib/ai";
+import { AI_STATUS_QUERY_KEY, type OfferDraft, fetchAiStatus, streamOfferDraft } from "@/lib/ai";
+import { useAiStream } from "@/lib/ai-stream";
 import { apiErrorMessage } from "@/lib/graduates";
 
 const EJEMPLO =
@@ -25,9 +27,8 @@ export function OfferWriter({ onDraft, hasContent }: {
   const [idea, setIdea] = useState("");
   const estado = useQuery({ queryKey: AI_STATUS_QUERY_KEY, queryFn: fetchAiStatus, staleTime: 5 * 60_000 });
 
-  const redactar = useMutation({
-    mutationFn: draftOffer,
-    onSuccess: (draft) => {
+  const redactar = useAiStream(streamOfferDraft, {
+    onSuccess: (draft: OfferDraft) => {
       onDraft(draft);
       toast.success("Oferta redactada", { description: "Revisa los campos y ajusta lo que necesites antes de publicar." });
     },
@@ -37,6 +38,8 @@ export function OfferWriter({ onDraft, hasContent }: {
   if (!estado.data?.enabled) return null;
 
   const valida = idea.trim().length >= 10;
+  // Vista previa en vivo: el formulario se llena recién con la respuesta completa.
+  const previa = redactar.isPending ? redactar.parcial : null;
 
   async function generar() {
     if (!valida) return;
@@ -69,6 +72,27 @@ export function OfferWriter({ onDraft, hasContent }: {
             void generar();
           }
         }} />
+      {previa?.title !== undefined && (
+        <div className="flex max-h-64 flex-col gap-2 overflow-y-auto rounded-lg border bg-card p-3 text-sm" aria-busy
+          aria-label="Vista previa de la oferta">
+          <p className="font-medium">
+            {previa.title}
+            {previa.description === undefined && <Caret />}
+          </p>
+          {previa.description !== undefined && (
+            <p className="whitespace-pre-line text-muted-foreground">
+              {previa.description}
+              {previa.requirements === undefined && <Caret />}
+            </p>
+          )}
+          {previa.requirements !== undefined && (
+            <p className="whitespace-pre-line text-muted-foreground">
+              {previa.requirements}
+              <Caret />
+            </p>
+          )}
+        </div>
+      )}
       <div className="flex justify-end">
         <Button type="button" size="sm" disabled={!valida || redactar.isPending} onClick={() => void generar()}>
           {redactar.isPending ? <Loader2 aria-hidden className="animate-spin" /> : <Sparkles aria-hidden />}

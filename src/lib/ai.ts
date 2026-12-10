@@ -1,3 +1,4 @@
+import { streamAi } from "@/lib/ai-stream";
 import { apiClient } from "@/lib/api-client";
 import type { Degree, Experience, ExperienceInput, ProfileInput, SalaryRange } from "@/lib/graduates";
 import { AREAS, type ContractType, type Modality } from "@/lib/jobs";
@@ -76,19 +77,17 @@ export async function parseCv(file: File): Promise<CvDraft> {
   return data;
 }
 
-/** El backend toma el perfil profesional de la base. */
-export async function matchOffer(offerId: string): Promise<MatchResult> {
-  const { data } = await apiClient.post<MatchResult>(`/ai/offers/${offerId}/match`, undefined, {
-    timeout: AI_TIMEOUT,
-  });
-  return data;
+/** Mientras se genera puede faltar el puntaje (llega primero) o parte del texto. */
+export type PartialMatch = Partial<MatchResult>;
+
+/** El backend toma el perfil profesional de la base. Respuesta en streaming. */
+export function streamMatch(offerId: string, onPartial: (p: PartialMatch) => void, signal?: AbortSignal) {
+  return streamAi<MatchResult, PartialMatch>(`/ai/offers/${offerId}/match/stream`, undefined, onPartial, signal);
 }
 
-export async function rankApplicants(offerId: string): Promise<RankedCandidate[]> {
-  const { data } = await apiClient.post<RankedCandidate[]>(`/ai/offers/${offerId}/rank`, undefined, {
-    timeout: AI_TIMEOUT,
-  });
-  return data;
+/** Los parciales traen solo a los candidatos ya puntuados. */
+export function streamRanking(offerId: string, onPartial: (p: RankedCandidate[]) => void, signal?: AbortSignal) {
+  return streamAi<RankedCandidate[], RankedCandidate[]>(`/ai/offers/${offerId}/rank/stream`, undefined, onPartial, signal);
 }
 
 // ------------------------------------------------- aplicar el borrador del CV
@@ -161,13 +160,11 @@ export interface OfferDraft {
   salaryRange?: SalaryRange;
 }
 
-export async function draftOffer(idea: string): Promise<OfferDraft> {
-  const { data } = await apiClient.post<OfferDraft>(
-    "/ai/offers/draft",
-    { idea, areas: [...AREAS] },
-    { timeout: AI_TIMEOUT },
-  );
-  return data;
+/** Mientras se escribe llegan solo los textos (título, descripción y requisitos). */
+export type PartialOfferDraft = Partial<Pick<OfferDraft, "title" | "description" | "requirements">>;
+
+export function streamOfferDraft(idea: string, onPartial: (p: PartialOfferDraft) => void, signal?: AbortSignal) {
+  return streamAi<OfferDraft, PartialOfferDraft>("/ai/offers/draft/stream", { idea, areas: [...AREAS] }, onPartial, signal);
 }
 
 // ---------------------------------------------------- resumen de encuestas
@@ -182,9 +179,7 @@ export interface SurveySummary {
   responses: number;
 }
 
-export async function summarizeSurvey(id: string): Promise<SurveySummary> {
-  const { data } = await apiClient.post<SurveySummary>(`/ai/surveys/${id}/summary`, undefined, {
-    timeout: AI_TIMEOUT,
-  });
-  return data;
+/** Los parciales tienen la misma forma que el resumen final (listas a medio llenar). */
+export function streamSurveySummary(id: string, onPartial: (p: SurveySummary) => void, signal?: AbortSignal) {
+  return streamAi<SurveySummary, SurveySummary>(`/ai/surveys/${id}/summary/stream`, undefined, onPartial, signal);
 }

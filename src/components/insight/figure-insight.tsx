@@ -1,13 +1,15 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Calculator, Lightbulb, ListChecks, Loader2, Sparkles, Target } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Caret, Generando } from "@/components/ai/streaming";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { AI_STATUS_QUERY_KEY, fetchAiStatus } from "@/lib/ai";
 import { apiErrorMessage } from "@/lib/graduates";
-import { type FigureSpec, explainFigure, leerDistribucion } from "@/lib/insight";
+import { useAiStream } from "@/lib/ai-stream";
+import { type FigureSpec, type Insight, leerDistribucion, streamFigureInsight } from "@/lib/insight";
 
 function Bloque({ icon: Icon, titulo, children }: { icon: typeof Sparkles; titulo: string; children: ReactNode }) {
   return (
@@ -24,7 +26,7 @@ function Bloque({ icon: Icon, titulo, children }: { icon: typeof Sparkles; titul
 function Lista({ items }: { items: string[] }) {
   return (
     <ul className="flex flex-col gap-1.5">
-      {items.map((t) => <li key={t} className="list-disc">{t}</li>)}
+      {items.map((t, i) => <li key={i} className="list-disc">{t}</li>)}
     </ul>
   );
 }
@@ -44,7 +46,10 @@ function esFilas(v: unknown): v is Fila[] {
 export function FigureInsight({ spec, label = "Interpretar" }: { spec: FigureSpec; label?: string }) {
   const [abierto, setAbierto] = useState(false);
   const estado = useQuery({ queryKey: AI_STATUS_QUERY_KEY, queryFn: fetchAiStatus, staleTime: 5 * 60_000 });
-  const ia = useMutation({ mutationFn: () => explainFigure(spec) });
+  const ia = useAiStream<Insight, Insight>((_, onPartial, signal) => streamFigureInsight(spec, onPartial, signal));
+  const generando = ia.isPending && ia.parcial !== null;
+  // El parcial tiene la misma forma que el final, con textos a medio escribir.
+  const analisis = ia.data ?? (generando ? ia.parcial : null);
 
   const filas = esFilas(spec.data.items) ? spec.data.items : null;
   const lectura = spec.reading ?? (filas ? leerDistribucion(filas) : []);
@@ -112,32 +117,45 @@ export function FigureInsight({ spec, label = "Interpretar" }: { spec: FigureSpe
               </p>
             )}
             {ia.isError && <p className="text-sm text-destructive">{apiErrorMessage(ia.error, "No se pudo generar el análisis")}</p>}
+            {ia.isPending && !generando && <Generando texto="Leyendo los datos de la figura..." />}
             {!ia.data && !ia.isPending && estado.data?.enabled && (
               <p className="text-sm text-muted-foreground">
                 La IA lee los mismos datos de la figura y redacta qué significan, por qué salen así y qué hacer.
               </p>
             )}
 
-            {ia.data && (
-              <div className="flex flex-col gap-4">
+            {analisis && (
+              <div className="flex flex-col gap-4" aria-busy={generando}>
                 <Bloque icon={Lightbulb} titulo="Interpretación">
-                  <p className="text-foreground/90">{ia.data.interpretation}</p>
+                  <p className="text-foreground/90">
+                    {analisis.interpretation}
+                    {generando && !analisis.explanation && <Caret />}
+                  </p>
                 </Bloque>
-                <Bloque icon={Calculator} titulo="Explicación">
-                  <p>{ia.data.explanation}</p>
-                </Bloque>
-                {ia.data.keyPoints.length > 0 && (
-                  <Bloque icon={ListChecks} titulo="Puntos clave"><Lista items={ia.data.keyPoints} /></Bloque>
+                {(analisis.explanation || !generando) && (
+                  <Bloque icon={Calculator} titulo="Explicación">
+                    <p>
+                      {analisis.explanation}
+                      {generando && analisis.keyPoints.length === 0 && <Caret />}
+                    </p>
+                  </Bloque>
                 )}
-                {ia.data.recommendations.length > 0 && (
-                  <Bloque icon={Target} titulo="Recomendaciones"><Lista items={ia.data.recommendations} /></Bloque>
+                {analisis.keyPoints.length > 0 && (
+                  <Bloque icon={ListChecks} titulo="Puntos clave"><Lista items={analisis.keyPoints} /></Bloque>
                 )}
-                {ia.data.caveats && (
-                  <Bloque icon={AlertTriangle} titulo="Limitaciones"><p>{ia.data.caveats}</p></Bloque>
+                {analisis.recommendations.length > 0 && (
+                  <Bloque icon={Target} titulo="Recomendaciones"><Lista items={analisis.recommendations} /></Bloque>
                 )}
-                <p className="text-xs text-muted-foreground">
-                  Generado con Google Gemini a partir de los datos mostrados. Revísalo antes de usarlo en un informe oficial.
-                </p>
+                {analisis.caveats && (
+                  <Bloque icon={AlertTriangle} titulo="Limitaciones"><p>{analisis.caveats}</p></Bloque>
+                )}
+                {generando ? (
+                  <Generando />
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Generado con Google Gemini a partir de los datos mostrados. Revísalo antes de usarlo en un informe oficial.
+                  </p>
+                )}
               </div>
             )}
           </section>

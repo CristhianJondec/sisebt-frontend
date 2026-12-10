@@ -1,8 +1,9 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, Lightbulb, Loader2, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { Caret, Generando } from "@/components/ai/streaming";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import {
@@ -10,9 +11,11 @@ import {
   MATCH_LEVEL_LABELS,
   type MatchLevel,
   type MatchResult,
+  type PartialMatch,
   fetchAiStatus,
-  matchOffer,
+  streamMatch,
 } from "@/lib/ai";
+import { useAiStream } from "@/lib/ai-stream";
 import { apiErrorMessage } from "@/lib/graduates";
 import type { Offer } from "@/lib/jobs";
 
@@ -45,8 +48,8 @@ function Lista({ icon: Icon, titulo, items, color }: {
     <section className="flex flex-col gap-1.5">
       <h3 className="font-medium">{titulo}</h3>
       <ul className="flex flex-col gap-1.5">
-        {items.map((t) => (
-          <li key={t} className="flex gap-2 text-muted-foreground">
+        {items.map((t, i) => (
+          <li key={i} className="flex gap-2 text-muted-foreground">
             <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${color}`} />
             {t}
           </li>
@@ -56,23 +59,37 @@ function Lista({ icon: Icon, titulo, items, color }: {
   );
 }
 
-function Resultado({ r }: { r: MatchResult }) {
+/** Sirve para el resultado final y para el parcial que llega por streaming. */
+function Resultado({ r, generando = false }: { r: PartialMatch; generando?: boolean }) {
   return (
-    <div className="flex flex-col gap-4 text-sm">
+    <div className="flex flex-col gap-4 text-sm" aria-busy={generando}>
       <div className="flex flex-col gap-2 rounded-xl border p-4">
-        <div className="flex items-baseline justify-between">
-          <span className={`font-medium ${NIVEL_COLOR[r.level]}`}>{MATCH_LEVEL_LABELS[r.level]}</span>
-          <span className={`text-3xl font-semibold tabular-nums ${NIVEL_COLOR[r.level]}`}>{r.score}%</span>
-        </div>
-        <ScoreBar score={r.score} level={r.level} />
-        <p className="text-muted-foreground">{r.summary}</p>
+        {r.score !== undefined && r.level ? (
+          <>
+            <div className="flex items-baseline justify-between">
+              <span className={`font-medium ${NIVEL_COLOR[r.level]}`}>{MATCH_LEVEL_LABELS[r.level]}</span>
+              <span className={`text-3xl font-semibold tabular-nums ${NIVEL_COLOR[r.level]}`}>{r.score}%</span>
+            </div>
+            <ScoreBar score={r.score} level={r.level} />
+          </>
+        ) : (
+          <div className="h-11 animate-pulse rounded-lg bg-muted" aria-hidden />
+        )}
+        <p className="text-muted-foreground">
+          {r.summary}
+          {generando && !r.strengths?.length && <Caret />}
+        </p>
       </div>
-      <Lista icon={CircleCheck} titulo="A tu favor" items={r.strengths} color="text-emerald-500" />
-      <Lista icon={CircleAlert} titulo="Lo que te falta" items={r.gaps} color="text-amber-500" />
-      <Lista icon={Lightbulb} titulo="Cómo mejorar tu postulación" items={r.tips} color="text-primary" />
-      <p className="text-xs text-muted-foreground">
-        Análisis orientativo generado con IA a partir de tu perfil (sin nombre ni DNI). La decisión final es de la empresa.
-      </p>
+      <Lista icon={CircleCheck} titulo="A tu favor" items={r.strengths ?? []} color="text-emerald-500" />
+      <Lista icon={CircleAlert} titulo="Lo que te falta" items={r.gaps ?? []} color="text-amber-500" />
+      <Lista icon={Lightbulb} titulo="Cómo mejorar tu postulación" items={r.tips ?? []} color="text-primary" />
+      {generando ? (
+        <Generando texto="Comparando tu perfil con la oferta..." />
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Análisis orientativo generado con IA a partir de tu perfil (sin nombre ni DNI). La decisión final es de la empresa.
+        </p>
+      )}
     </div>
   );
 }
@@ -81,7 +98,7 @@ function Resultado({ r }: { r: MatchResult }) {
 export function MatchButton({ offer }: { offer: Offer }) {
   const [abierto, setAbierto] = useState(false);
   const estado = useQuery({ queryKey: AI_STATUS_QUERY_KEY, queryFn: fetchAiStatus, staleTime: 5 * 60_000 });
-  const analizar = useMutation({ mutationFn: () => matchOffer(offer.id) });
+  const analizar = useAiStream<MatchResult, PartialMatch>((_, onPartial, signal) => streamMatch(offer.id, onPartial, signal));
 
   if (!estado.data?.enabled) return null;
 
@@ -99,7 +116,9 @@ export function MatchButton({ offer }: { offer: Offer }) {
       </Button>
       <Modal wide open={abierto} onClose={() => setAbierto(false)} title={`¿Qué tan compatible eres con ${offer.title}?`}
         description={offer.company.name}>
-        {analizar.isPending ? (
+        {analizar.isPending && analizar.parcial ? (
+          <Resultado r={analizar.parcial} generando />
+        ) : analizar.isPending ? (
           <div className="flex flex-col items-center gap-3 py-10 text-sm text-muted-foreground">
             <Loader2 aria-hidden className="size-6 animate-spin text-primary" />
             Comparando tu perfil con la oferta...

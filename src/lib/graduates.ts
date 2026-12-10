@@ -261,5 +261,7 @@ export function apiErrorMessage(error: unknown, fallback = "No se pudo contactar
     if (Array.isArray(mensaje)) return mensaje.join(". ");
     if (mensaje) return mensaje;
   }
+  // Errores del streaming de IA (lib/ai-stream): ya traen el mensaje del backend.
+  if (error instanceof Error && error.name === "AiStreamError" && error.message) return error.message;
   return fallback;
 }

@@ -1,12 +1,14 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Lightbulb, ListChecks, Loader2, MessagesSquare, Quote, Sparkles } from "lucide-react";
 import { useEffect } from "react";
+import { Caret, Generando } from "@/components/ai/streaming";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { AI_STATUS_QUERY_KEY, type Sentiment, fetchAiStatus, summarizeSurvey } from "@/lib/ai";
+import { AI_STATUS_QUERY_KEY, type Sentiment, type SurveySummary, fetchAiStatus, streamSurveySummary } from "@/lib/ai";
+import { useAiStream } from "@/lib/ai-stream";
 import { apiErrorMessage } from "@/lib/graduates";
 
 const SENTIMIENTO: Record<Sentiment, { label: string; className: string }> = {
@@ -24,7 +26,7 @@ function Bloque({ icon: Icon, titulo, items }: { icon: typeof Sparkles; titulo: 
         {titulo}
       </h3>
       <ul className="flex flex-col gap-1.5 pl-6 text-sm text-muted-foreground">
-        {items.map((t) => <li key={t} className="list-disc">{t}</li>)}
+        {items.map((t, i) => <li key={i} className="list-disc">{t}</li>)}
       </ul>
     </section>
   );
@@ -33,16 +35,18 @@ function Bloque({ icon: Icon, titulo, items }: { icon: typeof Sparkles; titulo: 
 /** Informe con IA de una encuesta: hallazgos, temas de las respuestas abiertas y recomendaciones. */
 export function SurveySummaryCard({ surveyId, responses }: { surveyId: string; responses: number }) {
   const estado = useQuery({ queryKey: AI_STATUS_QUERY_KEY, queryFn: fetchAiStatus, staleTime: 5 * 60_000 });
-  const resumir = useMutation({ mutationFn: () => summarizeSurvey(surveyId) });
+  const resumir = useAiStream<SurveySummary, SurveySummary>((_, onPartial, signal) => streamSurveySummary(surveyId, onPartial, signal));
   const { reset } = resumir;
 
   useEffect(() => reset(), [surveyId, reset]);
 
   if (!estado.data?.enabled) return null;
 
-  const r = resumir.data;
+  const generando = resumir.isPending && resumir.parcial !== null;
+  // Durante el streaming se muestra el resumen parcial con la misma forma.
+  const r = resumir.data ?? (generando ? resumir.parcial! : undefined);
   // Llegaron respuestas nuevas desde el último análisis.
-  const desactualizado = r !== undefined && r.responses !== responses;
+  const desactualizado = resumir.data !== undefined && resumir.data.responses !== responses;
 
   return (
     <Card className="border-primary/25 bg-gradient-to-br from-primary/[0.05] to-transparent">
@@ -52,7 +56,9 @@ export function SurveySummaryCard({ surveyId, responses }: { surveyId: string; r
           Resumen con IA
         </CardTitle>
         <CardDescription>
-          {r
+          {generando
+            ? "Redactando el resumen a partir de las respuestas..."
+            : r
             ? `Análisis de ${r.responses} respuesta${r.responses === 1 ? "" : "s"}${desactualizado ? " · hay respuestas nuevas" : ""}. Orientativo: verifica las cifras con los gráficos.`
             : responses === 0
               ? "Disponible cuando la encuesta reciba respuestas."
@@ -74,8 +80,11 @@ export function SurveySummaryCard({ surveyId, responses }: { surveyId: string; r
       )}
 
       {r && (
-        <CardContent className="flex flex-col gap-5">
-          <p className="text-sm leading-relaxed">{r.overview}</p>
+        <CardContent className="flex flex-col gap-5" aria-busy={generando}>
+          <p className="text-sm leading-relaxed">
+            {r.overview}
+            {generando && r.findings.length === 0 && <Caret />}
+          </p>
 
           <Bloque icon={ListChecks} titulo="Hallazgos clave" items={r.findings} />
 
@@ -86,8 +95,8 @@ export function SurveySummaryCard({ surveyId, responses }: { surveyId: string; r
                 Temas en las respuestas abiertas
               </h3>
               <div className="grid gap-2 sm:grid-cols-2">
-                {r.themes.map((t) => (
-                  <div key={t.theme} className="flex flex-col gap-1.5 rounded-lg border bg-card p-3">
+                {r.themes.map((t, i) => (
+                  <div key={i} className="flex flex-col gap-1.5 rounded-lg border bg-card p-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-medium">{t.theme}</span>
                       <span className="flex shrink-0 items-center gap-1.5">
@@ -110,6 +119,7 @@ export function SurveySummaryCard({ surveyId, responses }: { surveyId: string; r
           )}
 
           <Bloque icon={Lightbulb} titulo="Recomendaciones" items={r.recommendations} />
+          {generando && <Generando />}
         </CardContent>
       )}
     </Card>

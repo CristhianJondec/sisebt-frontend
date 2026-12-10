@@ -1,12 +1,13 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Loader2, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
 import { NIVEL_COLOR, ScoreBar } from "@/components/ai/match-button";
 import { Button } from "@/components/ui/button";
-import { AI_STATUS_QUERY_KEY, fetchAiStatus, rankApplicants } from "@/lib/ai";
+import { AI_STATUS_QUERY_KEY, type RankedCandidate, fetchAiStatus, streamRanking } from "@/lib/ai";
+import { useAiStream } from "@/lib/ai-stream";
 import { apiErrorMessage } from "@/lib/graduates";
 import type { Application } from "@/lib/jobs";
 
@@ -16,7 +17,7 @@ import type { Application } from "@/lib/jobs";
  */
 export function RankPanel({ offerId, applications }: { offerId: string | null; applications: Application[] }) {
   const estado = useQuery({ queryKey: AI_STATUS_QUERY_KEY, queryFn: fetchAiStatus, staleTime: 5 * 60_000 });
-  const ordenar = useMutation({ mutationFn: () => rankApplicants(offerId!) });
+  const ordenar = useAiStream<RankedCandidate[], RankedCandidate[]>((_, onPartial, signal) => streamRanking(offerId!, onPartial, signal));
   const { reset } = ordenar;
 
   // Otra oferta seleccionada: el ranking anterior ya no aplica.
@@ -33,6 +34,8 @@ export function RankPanel({ offerId, applications }: { offerId: string | null; a
   }
 
   const porId = new Map(applications.map((a) => [a.graduate.id, a]));
+  // Mientras llega el streaming se muestran los candidatos ya puntuados.
+  const ranking = ordenar.data ?? (ordenar.isPending ? ordenar.parcial : null);
 
   return (
     <div className="flex flex-col gap-3 border-b bg-primary/[0.03] p-4">
@@ -55,9 +58,17 @@ export function RankPanel({ offerId, applications }: { offerId: string | null; a
 
       {ordenar.isError && <p className="text-sm text-destructive">{apiErrorMessage(ordenar.error)}</p>}
 
-      {ordenar.data && (
-        <ol className="flex flex-col gap-2">
-          {ordenar.data.map((r, i) => {
+      {ordenar.isPending && (
+        <p className="text-xs text-muted-foreground" role="status">
+          {ranking?.length
+            ? `Evaluados ${ranking.length} de ${applications.length} postulantes...`
+            : "Evaluando a los postulantes..."}
+        </p>
+      )}
+
+      {ranking && (
+        <ol className="flex flex-col gap-2" aria-busy={ordenar.isPending}>
+          {ranking.map((r, i) => {
             const a = porId.get(r.graduateId);
             if (!a) return null;
             return (

@@ -1,7 +1,4 @@
-import { apiClient } from "@/lib/api-client";
-
-/** Gemini puede tardar unos segundos más que el timeout general. */
-const AI_TIMEOUT = 60_000;
+import { streamAi } from "@/lib/ai-stream";
 
 export interface Insight {
   interpretation: string;
@@ -23,13 +20,14 @@ export interface FigureSpec {
   reading?: string[];
 }
 
-export async function explainFigure(spec: FigureSpec): Promise<Insight> {
-  const { data } = await apiClient.post<Insight>(
-    "/ai/insight",
+/** Respuesta en streaming: los parciales tienen la forma final con textos a medias. */
+export function streamFigureInsight(spec: FigureSpec, onPartial: (p: Insight) => void, signal?: AbortSignal) {
+  return streamAi<Insight, Insight>(
+    "/ai/insight/stream",
     { title: spec.title, description: spec.description, method: spec.method, data: spec.data },
-    { timeout: AI_TIMEOUT },
+    onPartial,
+    signal,
   );
-  return data;
 }
 
 interface Item {

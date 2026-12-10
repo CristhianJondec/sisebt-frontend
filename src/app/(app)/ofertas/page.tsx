@@ -14,6 +14,8 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Pagination } from "@/components/ui/pagination";
+import { usePagination } from "@/lib/use-pagination";
 import { SALARY_RANGE_LABELS, apiErrorMessage } from "@/lib/graduates";
 import {
   AREAS,
@@ -64,6 +66,7 @@ function Ofertas() {
   const set = (campo: keyof typeof filtros, valor: string) => setFiltros((f) => ({ ...f, [campo]: valor }));
   const activos = Object.values(filtros).filter(Boolean).length;
   const lista = ofertas.data ?? [];
+  const pagina = usePagination(lista, JSON.stringify(params));
 
   return (
     <>
@@ -119,8 +122,9 @@ function Ofertas() {
       ) : lista.length === 0 ? (
         <EmptyState icon={BriefcaseBusiness} title="No hay ofertas con esos criterios" description="Prueba quitando algunos filtros." />
       ) : (
+        <>
         <div className="grid gap-4 md:grid-cols-2">
-          {lista.map((o) => (
+          {pagina.items.map((o) => (
             <Card key={o.id} className="transition-shadow hover:shadow-md">
               <CardHeader>
                 <div className="flex items-start gap-3">
@@ -163,6 +167,8 @@ function Ofertas() {
             </Card>
           ))}
         </div>
+        <Pagination pagination={pagina} noun={["oferta", "ofertas"]} className="rounded-xl border bg-card" />
+        </>
       )}
 
       <Modal

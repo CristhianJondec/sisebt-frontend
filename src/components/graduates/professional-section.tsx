@@ -19,6 +19,7 @@ import { type ChangeEvent, type FormEvent, type ReactNode, useRef, useState } fr
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { confirmar } from "@/components/ui/confirm-dialog";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -201,7 +202,10 @@ function Curriculum({ cvName, source, editable }: { cvName: string | null; sourc
           </Button>
           {cvName && (
             <Button size="icon-sm" variant="ghost" aria-label="Eliminar CV" disabled={quitar.isPending}
-              onClick={() => { if (confirm("¿Eliminar tu CV?")) quitar.mutate(); }}>
+              onClick={async () => {
+                const ok = await confirmar({ title: "Eliminar CV", description: "Las empresas ya no podrán descargar tu CV hasta que subas uno nuevo.", confirmLabel: "Eliminar", destructive: true });
+                if (ok) quitar.mutate();
+              }}>
               <Trash2 aria-hidden />
             </Button>
           )}

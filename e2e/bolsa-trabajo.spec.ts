@@ -16,7 +16,7 @@ test.describe.serial("bolsa de trabajo", () => {
     await page.getByRole("button", { name: "Publicar oferta" }).click();
 
     await expect(toast(page, `Oferta publicada: ${OFERTA}`)).toBeVisible();
-    await expect(page.getByRole("cell", { name: OFERTA })).toBeVisible();
+    await expect(page.getByRole("cell").getByText(OFERTA, { exact: true })).toBeVisible();
   });
 
   test("el egresado encuentra la oferta, la ve en detalle y postula", async ({ page }) => {

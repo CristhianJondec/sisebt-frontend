@@ -9,6 +9,8 @@ import { RequireRole } from "@/components/require-role";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { confirmar } from "@/components/ui/confirm-dialog";
+import { Pagination } from "@/components/ui/pagination";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,7 +24,9 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { apiErrorMessage } from "@/lib/graduates";
-import { QK, createEvent, deleteEvent, fetchEvents } from "@/lib/jobs";
+import { type AppEvent, QK, createEvent, deleteEvent, fetchEvents } from "@/lib/jobs";
+import { usePagination } from "@/lib/use-pagination";
+import { cn } from "@/lib/utils";
 
 const TIPOS = ["Feria laboral", "Charla", "Taller", "Conferencia", "Networking"];
 
@@ -113,6 +117,17 @@ function ListadoEventos() {
   const queryClient = useQueryClient();
   const [creando, setCreando] = useState(false);
   const consulta = useQuery({ queryKey: QK.events, queryFn: fetchEvents });
+  const [vista, setVista] = useState<"proximos" | "realizados" | "todos">("proximos");
+  const ahora = new Date();
+  const todos = consulta.data ?? [];
+  const esPasado = (e: AppEvent) => new Date(e.date) < ahora;
+  const VISTAS = [
+    { valor: "proximos", etiqueta: "Próximos", lista: todos.filter((e) => !esPasado(e)).sort((a, b) => a.date.localeCompare(b.date)) },
+    { valor: "realizados", etiqueta: "Realizados", lista: todos.filter(esPasado).sort((a, b) => b.date.localeCompare(a.date)) },
+    { valor: "todos", etiqueta: "Todos", lista: todos },
+  ] as const;
+  const visibles = VISTAS.find((v) => v.valor === vista)?.lista ?? todos;
+  const pagina = usePagination(visibles, vista);
 
   const eliminar = useMutation({
     mutationFn: deleteEvent,
@@ -141,14 +156,29 @@ function ListadoEventos() {
       {creando && <NuevoEvento onClose={() => setCreando(false)} />}
 
       <Card className="gap-0 py-0">
+        <div role="group" aria-label="Filtrar eventos" className="flex gap-1 overflow-x-auto border-b p-2">
+          {VISTAS.map(({ valor, etiqueta, lista }) => (
+            <button key={valor} type="button" aria-pressed={vista === valor} onClick={() => setVista(valor)}
+              className={cn(
+                "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
+                vista === valor && "bg-muted text-foreground",
+              )}>
+              {etiqueta}
+              {consulta.data && (
+                <span className="rounded-full bg-background px-1.5 text-xs tabular-nums ring-1 ring-border">{lista.length}</span>
+              )}
+            </button>
+          ))}
+        </div>
         {consulta.isError ? (
           <div className="p-4">
             <ErrorState>{apiErrorMessage(consulta.error)}</ErrorState>
           </div>
         ) : consulta.isPending ? (
           <LoadingState className="m-4" />
-        ) : consulta.data.length === 0 ? (
-          <EmptyState icon={CalendarDays} title="No hay eventos registrados"
+        ) : visibles.length === 0 ? (
+          <EmptyState icon={CalendarDays}
+            title={vista === "proximos" ? "No hay eventos próximos" : vista === "realizados" ? "Aún no se realizan eventos" : "No hay eventos registrados"}
             description="Crea un evento para que los egresados puedan inscribirse." className="m-4" />
         ) : (
           <Table>
@@ -162,7 +192,7 @@ function ListadoEventos() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {consulta.data.map((e) => {
+              {pagina.items.map((e) => {
                 const fecha = new Date(e.date);
                 const pasado = fecha < new Date();
                 return (
@@ -184,10 +214,16 @@ function ListadoEventos() {
                     <TableCell>
                       <Button variant="ghost" size="icon" aria-label={`Eliminar ${e.title}`}
                         disabled={eliminar.isPending}
-                        onClick={() => {
-                          if (confirm(`¿Eliminar "${e.title}"? Se cancelarán sus ${e.registeredCount} inscripciones.`)) {
-                            eliminar.mutate(e.id);
-                          }
+                        onClick={async () => {
+                          const ok = await confirmar({
+                            title: "Eliminar evento",
+                            description: e.registeredCount
+                              ? `Se eliminará «${e.title}» y se cancelarán sus ${e.registeredCount} inscripciones.`
+                              : `Se eliminará «${e.title}».`,
+                            confirmLabel: "Eliminar",
+                            destructive: true,
+                          });
+                          if (ok) eliminar.mutate(e.id);
                         }}>
                         <Trash2 aria-hidden className="size-4" />
                       </Button>
@@ -198,6 +234,7 @@ function ListadoEventos() {
             </TableBody>
           </Table>
         )}
+        <Pagination pagination={pagina} noun={["evento", "eventos"]} />
       </Card>
     </>
   );

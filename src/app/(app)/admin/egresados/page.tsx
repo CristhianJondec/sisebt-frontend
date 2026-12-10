@@ -17,6 +17,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Pagination } from "@/components/ui/pagination";
+import { usePagination } from "@/lib/use-pagination";
 import {
   Table,
   TableBody,
@@ -54,6 +56,8 @@ function ListadoEgresados() {
     queryFn: () => fetchGraduates(filtros),
     placeholderData: keepPreviousData,
   });
+  const pagina = usePagination(data ?? [], JSON.stringify(filtros));
+  const hayFiltros = Boolean(busqueda || promocion || estado);
 
   const [exportando, setExportando] = useState(false);
   async function exportar() {
@@ -131,6 +135,7 @@ function ListadoEgresados() {
           <Search aria-hidden className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             aria-label="Buscar"
+            type="search"
             placeholder="Buscar por nombre, DNI o código"
             className="pl-9"
             value={busqueda}
@@ -149,6 +154,11 @@ function ListadoEgresados() {
             <NativeSelectOption key={valor} value={valor}>{etiqueta}</NativeSelectOption>
           ))}
         </NativeSelect>
+        {hayFiltros && (
+          <Button variant="ghost" onClick={() => { setBusqueda(""); setPromocion(""); setEstado(""); }}>
+            Limpiar
+          </Button>
+        )}
       </div>
 
       {isError && (
@@ -180,7 +190,7 @@ function ListadoEgresados() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {data?.map((g) => (
+            {pagina.items.map((g) => (
               <TableRow key={g.id} className="group">
                 <TableCell className="pl-4">
                   <Link href={`/admin/egresados/${g.id}`} className="flex items-center gap-3">
@@ -217,11 +227,7 @@ function ListadoEgresados() {
         </Table>
       )}
 
-      {data && data.length > 0 && (
-        <div className="border-t px-4 py-3 text-xs text-muted-foreground">
-          {data.length} {data.length === 1 ? "egresado" : "egresados"}
-        </div>
-      )}
+      <Pagination pagination={pagina} noun={["egresado", "egresados"]} />
     </Card>
     </>
   );

@@ -23,6 +23,7 @@ import { SurveyStatusBadge } from "@/components/status-badges";
 import { QuestionForm } from "@/components/surveys/question-form";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { confirmar } from "@/components/ui/confirm-dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -126,8 +127,9 @@ function Preguntas({ survey }: { survey: SurveyDetail }) {
                         </Button>
                         <Button size="icon-sm" variant="ghost" aria-label="Eliminar"
                           disabled={eliminar.isPending}
-                          onClick={() => {
-                            if (confirm("¿Eliminar esta pregunta?")) eliminar.mutate(q.id);
+                          onClick={async () => {
+                            const ok = await confirmar({ title: "Eliminar pregunta", description: `Se quitará «${q.text}» de la encuesta.`, confirmLabel: "Eliminar", destructive: true });
+                            if (ok) eliminar.mutate(q.id);
                           }}>
                           <Trash2 aria-hidden className="text-destructive" />
                         </Button>
@@ -174,13 +176,18 @@ function Publicar({ survey }: { survey: SurveyDetail }) {
     onError: (error) => toast.error(apiErrorMessage(error)),
   });
 
-  function enviar(evento: FormEvent<HTMLFormElement>) {
+  async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     if (closesAt < opensAt) {
       toast.error("La fecha de cierre debe ser posterior a la de apertura");
       return;
     }
-    if (confirm("Una vez publicada no podrás modificar las preguntas. ¿Publicar?")) mutacion.mutate();
+    const ok = await confirmar({
+      title: "Publicar encuesta",
+      description: "Los egresados podrán responderla y ya no podrás modificar las preguntas.",
+      confirmLabel: "Publicar",
+    });
+    if (ok) mutacion.mutate();
   }
 
   return (
@@ -193,7 +200,7 @@ function Publicar({ survey }: { survey: SurveyDetail }) {
         <CardDescription>Define el periodo de respuesta y a quién va dirigida.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={enviar} className="grid gap-5 sm:grid-cols-3">
+        <form onSubmit={(e) => void enviar(e)} className="grid gap-5 sm:grid-cols-3">
           <div className="flex flex-col gap-2">
             <Label htmlFor="opensAt">Apertura *</Label>
             <Input id="opensAt" type="date" required value={opensAt}
@@ -303,8 +310,9 @@ function EditorEncuesta({ id }: { id: string }) {
             )}
             {survey.status === "PUBLISHED" && (
               <Button variant="outline" disabled={cerrar.isPending}
-                onClick={() => {
-                  if (confirm("¿Cerrar la encuesta? Ya no se aceptarán respuestas.")) cerrar.mutate();
+                onClick={async () => {
+                  const ok = await confirmar({ title: "Cerrar encuesta", description: "Ya no se aceptarán más respuestas. Los resultados seguirán disponibles.", confirmLabel: "Cerrar encuesta" });
+                  if (ok) cerrar.mutate();
                 }}>
                 <Lock aria-hidden />
                 Cerrar encuesta
@@ -312,8 +320,9 @@ function EditorEncuesta({ id }: { id: string }) {
             )}
             {survey.status === "DRAFT" && (
               <Button variant="destructive" disabled={eliminar.isPending}
-                onClick={() => {
-                  if (confirm("¿Eliminar este borrador?")) eliminar.mutate();
+                onClick={async () => {
+                  const ok = await confirmar({ title: "Eliminar borrador", description: "Se eliminarán la encuesta y sus preguntas. Esta acción no se puede deshacer.", confirmLabel: "Eliminar", destructive: true });
+                  if (ok) eliminar.mutate();
                 }}>
                 <Trash2 aria-hidden />
                 Eliminar borrador

@@ -12,6 +12,7 @@ import { RequireRole } from "@/components/require-role";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { confirmar } from "@/components/ui/confirm-dialog";
 import { apiErrorMessage } from "@/lib/graduates";
 import {
   type Offer,
@@ -98,9 +99,22 @@ function OfertasEmpresa() {
             offers={ofertas.data}
             showCompany={false}
             onEdit={aprobada ? (o) => setEditando(o) : undefined}
-            onToggle={(o) => alternar.mutate(o)}
-            onDelete={(o) => {
-              if (confirm(`¿Eliminar la oferta "${o.title}"? Esta acción no se puede deshacer.`)) eliminar.mutate(o);
+            onToggle={async (o) => {
+              const ok = o.status !== "OPEN" || await confirmar({
+                title: "Cerrar oferta",
+                description: `«${o.title}» dejará de recibir postulaciones. Podrás reabrirla después.`,
+                confirmLabel: "Cerrar oferta",
+              });
+              if (ok) alternar.mutate(o);
+            }}
+            onDelete={async (o) => {
+              const ok = await confirmar({
+                title: "Eliminar oferta",
+                description: `Se eliminará «${o.title}». Esta acción no se puede deshacer.`,
+                confirmLabel: "Eliminar",
+                destructive: true,
+              });
+              if (ok) eliminar.mutate(o);
             }}
           />
         </Card>

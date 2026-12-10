@@ -1,8 +1,10 @@
 "use client";
 
-import { Lock, LockOpen, Pencil, Trash2 } from "lucide-react";
+import { BriefcaseBusiness, Lock, LockOpen, Pencil, Trash2 } from "lucide-react";
+import { EmptyState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import {
   Table,
   TableBody,
@@ -12,6 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CONTRACT_LABELS, MODALITY_LABELS, type Offer, formatShortDate } from "@/lib/jobs";
+import { usePagination } from "@/lib/use-pagination";
 
 export function OfferStatusBadge({ offer }: { offer: Offer }) {
   const vencida = offer.status === "OPEN" && !offer.acceptingApplications;
@@ -36,12 +39,18 @@ interface OffersTableProps {
 
 /** Tabla de ofertas para el admin (con empresa) y para la empresa (sin ella). */
 export function OffersTable({ offers, showCompany = true, onEdit, onToggle, onDelete }: OffersTableProps) {
+  // Cambia al filtrar (no al cerrar/reabrir una oferta): vuelve a la página 1.
+  const pagina = usePagination(offers, `${offers.length}|${offers[0]?.id ?? ""}`);
   if (offers.length === 0) {
-    return <p className="p-10 text-center text-sm text-muted-foreground">No hay ofertas para mostrar.</p>;
+    return (
+      <EmptyState icon={BriefcaseBusiness} title="No hay ofertas para mostrar"
+        description="Cuando haya ofertas que coincidan con la vista actual aparecerán aquí." className="m-4" />
+    );
   }
   const acciones = Boolean(onEdit || onToggle || onDelete);
 
   return (
+    <>
     <Table>
       <TableHeader>
         <TableRow>
@@ -56,7 +65,7 @@ export function OffersTable({ offers, showCompany = true, onEdit, onToggle, onDe
         </TableRow>
       </TableHeader>
       <TableBody>
-        {offers.map((o) => (
+        {pagina.items.map((o) => (
           <TableRow key={o.id}>
             <TableCell className="pl-4">
               <span className="flex flex-col">
@@ -76,7 +85,7 @@ export function OffersTable({ offers, showCompany = true, onEdit, onToggle, onDe
               <TableCell>
                 <div className="flex justify-end gap-0.5">
                   {onEdit && (
-                    <Button size="icon-sm" variant="ghost" aria-label="Editar oferta" onClick={() => onEdit(o)}>
+                    <Button size="icon-sm" variant="ghost" aria-label={`Editar ${o.title}`} title="Editar oferta" onClick={() => onEdit(o)}>
                       <Pencil aria-hidden />
                     </Button>
                   )}
@@ -84,7 +93,7 @@ export function OffersTable({ offers, showCompany = true, onEdit, onToggle, onDe
                     <Button
                       size="icon-sm"
                       variant="ghost"
-                      aria-label={o.status === "OPEN" ? "Cerrar oferta" : "Reabrir oferta"}
+                      aria-label={`${o.status === "OPEN" ? "Cerrar" : "Reabrir"} ${o.title}`}
                       title={o.status === "OPEN" ? "Cerrar oferta" : "Reabrir oferta"}
                       onClick={() => onToggle(o)}
                     >
@@ -96,7 +105,7 @@ export function OffersTable({ offers, showCompany = true, onEdit, onToggle, onDe
                       size="icon-sm"
                       variant="ghost"
                       disabled={o.applicationCount > 0}
-                      aria-label="Eliminar oferta"
+                      aria-label={`Eliminar ${o.title}`}
                       title={o.applicationCount > 0 ? "Tiene postulantes: ciérrala en lugar de eliminarla" : "Eliminar oferta"}
                       onClick={() => onDelete(o)}
                     >
@@ -110,5 +119,7 @@ export function OffersTable({ offers, showCompany = true, onEdit, onToggle, onDe
         ))}
       </TableBody>
     </Table>
+    <Pagination pagination={pagina} noun={["oferta", "ofertas"]} />
+    </>
   );
 }

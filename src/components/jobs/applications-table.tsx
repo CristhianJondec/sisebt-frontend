@@ -1,11 +1,14 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Mail } from "lucide-react";
+import { FileUser, Mail } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { EmptyState } from "@/components/states";
 import { ApplicationBadge } from "@/components/status-badges";
+import { confirmar } from "@/components/ui/confirm-dialog";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Pagination } from "@/components/ui/pagination";
 import {
   Table,
   TableBody,
@@ -24,6 +27,7 @@ import {
   initials,
   setApplicationStatus,
 } from "@/lib/jobs";
+import { usePagination } from "@/lib/use-pagination";
 
 /**
  * Postulaciones con cambio de estado: cada cambio notifica al egresado.
@@ -50,11 +54,31 @@ export function ApplicationsTable({
     onError: (error) => toast.error(apiErrorMessage(error)),
   });
 
+  const pagina = usePagination(applications, `${applications.length}|${applications[0]?.id ?? ""}`);
+
+  async function cambiarEstado(a: Application, status: ApplicationStatus) {
+    // Rechazar notifica al egresado y es difícil de "deshacer" de cara a él: se confirma.
+    if (status === "REJECTED") {
+      const ok = await confirmar({
+        title: "Rechazar postulación",
+        description: `${a.graduate.firstName} ${a.graduate.lastName} recibirá una notificación de que su postulación a «${a.offer.title}» no continúa.`,
+        confirmLabel: "Rechazar",
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    cambiar.mutate({ id: a.id, status });
+  }
+
   if (applications.length === 0) {
-    return <p className="p-10 text-center text-sm text-muted-foreground">Todavía no hay postulaciones.</p>;
+    return (
+      <EmptyState icon={FileUser} title="Todavía no hay postulaciones"
+        description="Cuando los egresados postulen aparecerán aquí." className="m-4" />
+    );
   }
 
   return (
+    <>
     <Table>
       <TableHeader>
         <TableRow>
@@ -67,7 +91,7 @@ export function ApplicationsTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {applications.map((a) => {
+        {pagina.items.map((a) => {
           const nombre = `${a.graduate.firstName} ${a.graduate.lastName}`;
           return (
             <TableRow key={a.id}>
@@ -107,7 +131,7 @@ export function ApplicationsTable({
                   aria-label={`Estado de ${nombre}`}
                   value={a.status}
                   disabled={cambiar.isPending && cambiar.variables?.id === a.id}
-                  onChange={(e) => cambiar.mutate({ id: a.id, status: e.target.value as ApplicationStatus })}
+                  onChange={(e) => void cambiarEstado(a, e.target.value as ApplicationStatus)}
                 >
                   {Object.entries(APPLICATION_STATUS_LABELS).map(([valor, etiqueta]) => (
                     <NativeSelectOption key={valor} value={valor}>{etiqueta}</NativeSelectOption>
@@ -119,5 +143,7 @@ export function ApplicationsTable({
         })}
       </TableBody>
     </Table>
+    <Pagination pagination={pagina} noun={["postulación", "postulaciones"]} />
+    </>
   );
 }

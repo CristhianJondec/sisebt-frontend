@@ -281,6 +281,7 @@ function Resumen() {
 export default function ResumenEjecutivoPage() {
   return (
     <div className="min-h-svh bg-muted/40 py-8 print:bg-white print:py-0 [print-color-adjust:exact]">
+      <title>Resumen ejecutivo · SISEBT</title>
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4">
         <div className="flex items-center justify-between gap-2 print:hidden">
           <Link href="/admin/reportes" className={buttonVariants({ variant: "ghost" })}>

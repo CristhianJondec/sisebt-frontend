@@ -212,8 +212,20 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (!hidratada || !token || debeCambiar) return null;
 
+  // Título de pestaña según la sección del menú (la más específica que coincide).
+  const seccion = (user ? NAVEGACION[user.role] : [])
+    .flatMap((s) => s.items)
+    .filter((i) => activo(pathname, i.href))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  const tituloPestana = seccion
+    ? `${seccion.label} · SISEBT`
+    : pathname === "/notificaciones"
+      ? "Notificaciones · SISEBT"
+      : "SISEBT";
+
   return (
     <div className="flex min-h-svh w-full">
+      <title>{tituloPestana}</title>
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r bg-sidebar lg:flex print:hidden">
         <Sidebar />
       </aside>
@@ -251,8 +263,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <Bell aria-hidden className="size-4.5" />
               {noLeidas > 0 && (
-                <span className="absolute top-1.5 right-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground ring-2 ring-background">
-                  {noLeidas}
+                <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 bg-primary text-[10px] font-semibold text-primary-foreground ring-2 ring-background">
+                  {noLeidas > 9 ? "9+" : noLeidas}
                 </span>
               )}
             </Link>

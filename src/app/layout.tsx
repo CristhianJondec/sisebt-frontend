@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { ConfirmDialogHost } from "@/components/ui/confirm-dialog";
 import { Toaster } from "@/components/ui/sonner";
 import { QueryProvider } from "@/providers/query-provider";
 import "./globals.css";
@@ -14,8 +15,9 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// Sin `title` aquí: un <title> de metadata quedaría antes en el <head> y
+// taparía el título por sección que renderiza AppShell.
 export const metadata: Metadata = {
-  title: "SISEBT",
   description: "Sistema de Seguimiento de Egresados y Bolsa de Trabajo",
 };
 
@@ -29,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <QueryProvider>
           {children}
           <Toaster />
+          <ConfirmDialogHost />
         </QueryProvider>
       </body>
     </html>

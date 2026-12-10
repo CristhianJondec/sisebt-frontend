@@ -11,6 +11,8 @@ import { RequireRole } from "@/components/require-role";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { confirmar } from "@/components/ui/confirm-dialog";
+import { Pagination } from "@/components/ui/pagination";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,6 +34,7 @@ import {
 } from "@/lib/audit";
 import { apiErrorMessage } from "@/lib/graduates";
 import { leerDistribucion, leerSerie } from "@/lib/insight";
+import { usePagination } from "@/lib/use-pagination";
 
 function Auditoria() {
   const queryClient = useQueryClient();
@@ -51,6 +54,9 @@ function Auditoria() {
     },
     onError: (e) => toast.error(apiErrorMessage(e)),
   });
+
+  const paginaLog = usePagination(bitacora.data ?? [], JSON.stringify(filtros));
+  const paginaStale = usePagination(informe.data?.stale ?? []);
 
   if (informe.isPending) return <LoadingState label="Preparando el informe de seguimiento..." />;
   if (informe.isError) return <ErrorState>{apiErrorMessage(informe.error)}</ErrorState>;
@@ -219,7 +225,14 @@ function Auditoria() {
           {t.stale.length > 0 && (
             <CardAction>
               <Button size="sm" disabled={recordar.isPending}
-                onClick={() => window.confirm(`¿Enviar recordatorio a ${t.stale.length} egresado(s)?`) && recordar.mutate(undefined)}>
+                onClick={async () => {
+                  const ok = await confirmar({
+                    title: "Enviar recordatorios",
+                    description: `${t.stale.length} egresado(s) recibirán un aviso para actualizar su perfil. Quedará registrado en la bitácora.`,
+                    confirmLabel: "Enviar a todos",
+                  });
+                  if (ok) recordar.mutate(undefined);
+                }}>
                 <BellRing aria-hidden />
                 Recordar a todos ({t.stale.length})
               </Button>
@@ -230,7 +243,7 @@ function Auditoria() {
           {t.stale.length === 0 ? (
             <EmptyState icon={ShieldCheck} title="Todos están al día" description="Ningún egresado activo lleva más de un año sin actualizar." className="border-0" />
           ) : (
-            <div className="max-h-96 overflow-y-auto">
+            <div className="-mx-(--card-spacing) -mb-(--card-spacing) [&_td:first-child]:pl-(--card-spacing) [&_th:first-child]:pl-(--card-spacing) [&_td:last-child]:pr-(--card-spacing)">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -242,7 +255,7 @@ function Auditoria() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {t.stale.map((x) => (
+                  {paginaStale.items.map((x) => (
                     <TableRow key={x.id}>
                       <TableCell>
                         <span className="block font-medium">{x.name}</span>
@@ -261,6 +274,7 @@ function Auditoria() {
                   ))}
                 </TableBody>
               </Table>
+              <Pagination pagination={paginaStale} noun={["egresado", "egresados"]} />
             </div>
           )}
         </CardContent>
@@ -312,7 +326,7 @@ function Auditoria() {
                 {bitacora.isPending ? "Cargando..." : "Sin acciones registradas para estos filtros."}
               </p>
             ) : (
-              <div className="max-h-[28rem] overflow-y-auto">
+              <div className="-mx-(--card-spacing) -mb-(--card-spacing) [&_td:first-child]:pl-(--card-spacing) [&_th:first-child]:pl-(--card-spacing) [&_td:last-child]:pr-(--card-spacing)">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -322,7 +336,7 @@ function Auditoria() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {log.map((l) => (
+                    {paginaLog.items.map((l) => (
                       <TableRow key={l.id}>
                         <TableCell className="whitespace-nowrap text-xs tabular-nums">{new Date(l.createdAt).toLocaleString("es-PE")}</TableCell>
                         <TableCell>
@@ -337,6 +351,7 @@ function Auditoria() {
                     ))}
                   </TableBody>
                 </Table>
+                <Pagination pagination={paginaLog} noun={["acción", "acciones"]} />
               </div>
             )}
           </CardContent>

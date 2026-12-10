@@ -58,7 +58,6 @@ describe("Admin > Usuarios", () => {
   });
 
   it("desactiva una cuenta tras confirmar", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     let cuerpo: unknown;
     server.use(
       http.patch(`${API_BASE}/users/${EGRESADO.id}`, async ({ request }) => {
@@ -70,6 +69,7 @@ describe("Admin > Usuarios", () => {
     renderWithProviders(<UsuariosPage />);
 
     await userEvent.click(await screen.findByRole("button", { name: `Desactivar ${EGRESADO.email}` }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Desactivar" }));
 
     await waitFor(() => expect(cuerpo).toEqual({ active: false }));
     expect(toastSuccess).toHaveBeenCalledWith(`${EGRESADO.email} fue desactivada`);
@@ -78,13 +78,26 @@ describe("Admin > Usuarios", () => {
   });
 
   it("no hace nada si se cancela la confirmación", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(false);
     const patch = vi.fn();
     server.use(http.patch(`${API_BASE}/users/:id`, () => { patch(); return HttpResponse.json({}); }));
     renderWithProviders(<UsuariosPage />);
 
     await userEvent.click(await screen.findByRole("button", { name: `Desactivar ${EGRESADO.email}` }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancelar" }));
 
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(patch).not.toHaveBeenCalled();
+  });
+
+  it("filtra por correo y por rol", async () => {
+    renderWithProviders(<UsuariosPage />);
+    await screen.findByText(EGRESADO.email);
+
+    await userEvent.type(screen.getByLabelText("Buscar usuario"), "egresado");
+    await waitFor(() => expect(screen.queryByText(ADMIN.email)).not.toBeInTheDocument());
+    expect(screen.getByText(EGRESADO.email)).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("Filtrar por rol"), "ADMIN");
+    expect(await screen.findByText("Ningún usuario coincide")).toBeInTheDocument();
   });
 });

@@ -1,10 +1,10 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, ClipboardList, Plus } from "lucide-react";
+import { ChevronRight, ClipboardList, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useDeferredValue, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/page-header";
 import { RequireRole } from "@/components/require-role";
@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Pagination } from "@/components/ui/pagination";
+import { usePagination } from "@/lib/use-pagination";
 import {
   Table,
   TableBody,
@@ -132,7 +134,13 @@ function ListadoEncuestas() {
     queryFn: fetchSurveys,
   });
 
-  const visibles = data?.filter((s) => filtro === "ALL" || s.status === filtro) ?? [];
+  const [busqueda, setBusqueda] = useState("");
+  const termino = useDeferredValue(busqueda).trim().toLowerCase();
+  const visibles =
+    data?.filter(
+      (s) => (filtro === "ALL" || s.status === filtro) && `${s.title} ${s.period}`.toLowerCase().includes(termino),
+    ) ?? [];
+  const pagina = usePagination(visibles, `${filtro}|${termino}`);
 
   return (
     <>
@@ -153,13 +161,15 @@ function ListadoEncuestas() {
       {!creando && <TemplateManager />}
 
       <Card className="gap-0 py-0">
-        <div className="flex gap-1 overflow-x-auto border-b p-2">
+        <div className="flex flex-col gap-2 border-b p-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex gap-1 overflow-x-auto">
           {FILTROS.map(({ valor, etiqueta }) => {
             const cantidad = valor === "ALL" ? data?.length : data?.filter((s) => s.status === valor).length;
             return (
               <button
                 key={valor}
                 type="button"
+                aria-pressed={filtro === valor}
                 onClick={() => setFiltro(valor)}
                 className={cn(
                   "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
@@ -174,6 +184,12 @@ function ListadoEncuestas() {
             );
           })}
         </div>
+        <div className="relative sm:w-64">
+          <Search aria-hidden className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input type="search" aria-label="Buscar encuesta" placeholder="Buscar por título o periodo" className="h-8 pl-9"
+            value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+        </div>
+        </div>
 
         {isError ? (
           <div className="p-4">
@@ -183,7 +199,7 @@ function ListadoEncuestas() {
           <LoadingState className="m-4" />
         ) : visibles.length === 0 ? (
           <EmptyState icon={ClipboardList} title="No hay encuestas en esta vista"
-            description="Crea una nueva encuesta para empezar a recopilar respuestas." className="m-4" />
+            description={termino ? "Ninguna encuesta coincide con la búsqueda." : "Crea una nueva encuesta para empezar a recopilar respuestas."} className="m-4" />
         ) : (
           <Table>
             <TableHeader>
@@ -198,7 +214,7 @@ function ListadoEncuestas() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visibles.map((s) => (
+              {pagina.items.map((s) => (
                 <TableRow key={s.id} className="group">
                   <TableCell className="pl-4 font-medium">
                     <Link href={`/admin/encuestas/${s.id}`} className="group-hover:text-primary">
@@ -225,6 +241,7 @@ function ListadoEncuestas() {
             </TableBody>
           </Table>
         )}
+        <Pagination pagination={pagina} noun={["encuesta", "encuestas"]} />
       </Card>
     </>
   );

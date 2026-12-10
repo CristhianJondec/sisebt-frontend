@@ -1,8 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Copy, GraduationCap, KeyRound, Power, PowerOff, ShieldCheck, UsersRound } from "lucide-react";
-import { useState } from "react";
+import { Building2, Copy, GraduationCap, KeyRound, Power, PowerOff, Search, ShieldCheck, UsersRound } from "lucide-react";
+import { useDeferredValue, useState } from "react";
 import { toast } from "sonner";
 import { StatCard } from "@/components/dashboard/charts";
 import { PageHeader } from "@/components/layout/page-header";
@@ -11,8 +11,11 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { confirmar } from "@/components/ui/confirm-dialog";
+import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Pagination } from "@/components/ui/pagination";
 import {
   Table,
   TableBody,
@@ -32,6 +35,7 @@ import {
 import { apiErrorMessage } from "@/lib/graduates";
 import { ROLE_LABELS, type Role, iniciales } from "@/lib/roles";
 import { formatDateTime } from "@/lib/surveys";
+import { usePagination } from "@/lib/use-pagination";
 import { useSession } from "@/lib/use-session";
 
 function Usuarios() {
@@ -65,10 +69,13 @@ function Usuarios() {
     onError: (error) => toast.error(apiErrorMessage(error)),
   });
 
-  function restablecerPassword(u: UserAccount) {
-    if (confirm(`¿Restablecer la contraseña de ${u.email}? Se generará una temporal que deberá cambiar al entrar.`)) {
-      restablecer.mutate(u);
-    }
+  async function restablecerPassword(u: UserAccount) {
+    const ok = await confirmar({
+      title: "Restablecer contraseña",
+      description: `Se generará una contraseña temporal para ${u.email}; deberá cambiarla al iniciar sesión.`,
+      confirmLabel: "Restablecer",
+    });
+    if (ok) restablecer.mutate(u);
   }
 
   async function copiarTemporal() {
@@ -81,18 +88,41 @@ function Usuarios() {
     }
   }
 
-  function cambiarRol(u: UserAccount, role: Role) {
+  async function cambiarRol(u: UserAccount, role: Role) {
     // El usuario afectado debe volver a iniciar sesión (su token deja de valer).
-    if (confirm(`¿Cambiar el rol de ${u.email} a ${ROLE_LABELS[role]}? Deberá iniciar sesión de nuevo.`)) {
-      actualizar.mutate({ u, cambios: { role } });
-    }
+    const ok = await confirmar({
+      title: "Cambiar rol",
+      description: `${u.email} pasará de ${ROLE_LABELS[u.role]} a ${ROLE_LABELS[role]} y deberá iniciar sesión de nuevo.`,
+      confirmLabel: "Cambiar rol",
+    });
+    if (ok) actualizar.mutate({ u, cambios: { role } });
   }
 
-  function alternarEstado(u: UserAccount) {
-    if (!u.active || confirm(`¿Desactivar la cuenta ${u.email}? No podrá iniciar sesión hasta que la reactives.`)) {
-      actualizar.mutate({ u, cambios: { active: !u.active } });
-    }
+  async function alternarEstado(u: UserAccount) {
+    const ok = !u.active || await confirmar({
+      title: "Desactivar cuenta",
+      description: `${u.email} no podrá iniciar sesión hasta que reactives la cuenta.`,
+      confirmLabel: "Desactivar",
+      destructive: true,
+    });
+    if (ok) actualizar.mutate({ u, cambios: { active: !u.active } });
   }
+
+  const [busqueda, setBusqueda] = useState("");
+  const [rol, setRol] = useState<Role | "">("");
+  const [estado, setEstado] = useState<"" | "activa" | "inactiva" | "temporal">("");
+  const termino = useDeferredValue(busqueda).trim().toLowerCase();
+  const filtrados = (data ?? []).filter(
+    (u) =>
+      u.email.toLowerCase().includes(termino) &&
+      (!rol || u.role === rol) &&
+      (!estado ||
+        (estado === "activa" && u.active) ||
+        (estado === "inactiva" && !u.active) ||
+        (estado === "temporal" && u.mustChangePassword)),
+  );
+  const pagina = usePagination(filtrados, `${termino}|${rol}|${estado}`);
+  const hayFiltros = Boolean(busqueda || rol || estado);
 
   const contar = (rol: keyof typeof ROLE_LABELS) => data?.filter((u) => u.role === rol).length ?? "—";
   const inactivas = data?.filter((u) => !u.active).length ?? 0;
@@ -120,6 +150,35 @@ function Usuarios() {
         <EmptyState icon={UsersRound} title="No hay usuarios registrados" />
       ) : (
         <Card className="gap-0 py-0">
+          <div className="flex flex-col gap-2 border-b p-4 sm:flex-row">
+            <div className="relative flex-1">
+              <Search aria-hidden className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input type="search" aria-label="Buscar usuario" placeholder="Buscar por correo" className="pl-9"
+                value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+            </div>
+            <NativeSelect aria-label="Filtrar por rol" value={rol} onChange={(e) => setRol(e.target.value as Role | "")}>
+              <NativeSelectOption value="">Todos los roles</NativeSelectOption>
+              {Object.entries(ROLE_LABELS).map(([valor, etiqueta]) => (
+                <NativeSelectOption key={valor} value={valor}>{etiqueta}</NativeSelectOption>
+              ))}
+            </NativeSelect>
+            <NativeSelect aria-label="Filtrar por estado" value={estado}
+              onChange={(e) => setEstado(e.target.value as typeof estado)}>
+              <NativeSelectOption value="">Todos los estados</NativeSelectOption>
+              <NativeSelectOption value="activa">Activas</NativeSelectOption>
+              <NativeSelectOption value="inactiva">Desactivadas</NativeSelectOption>
+              <NativeSelectOption value="temporal">Con clave temporal</NativeSelectOption>
+            </NativeSelect>
+            {hayFiltros && (
+              <Button variant="ghost" onClick={() => { setBusqueda(""); setRol(""); setEstado(""); }}>
+                Limpiar
+              </Button>
+            )}
+          </div>
+          {filtrados.length === 0 ? (
+            <EmptyState icon={Search} title="Ningún usuario coincide"
+              description="Prueba con otro correo o quita algunos filtros." className="m-4" />
+          ) : (
           <Table>
             <TableHeader>
               <TableRow>
@@ -131,7 +190,7 @@ function Usuarios() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.map((u) => {
+              {pagina.items.map((u) => {
                 // El admin no puede quitarse el rol ni desactivarse (el backend también lo impide).
                 const esYo = u.id === yo?.id;
                 const ocupada =
@@ -156,7 +215,7 @@ function Usuarios() {
                         title={esYo ? "No puedes cambiar tu propio rol" : undefined}
                         value={u.role}
                         disabled={esYo || ocupada}
-                        onChange={(e) => cambiarRol(u, e.target.value as Role)}
+                        onChange={(e) => void cambiarRol(u, e.target.value as Role)}
                       >
                         {Object.entries(ROLE_LABELS).map(([valor, etiqueta]) => (
                           <NativeSelectOption key={valor} value={valor}>{etiqueta}</NativeSelectOption>
@@ -175,13 +234,13 @@ function Usuarios() {
                         <span className="inline-flex gap-2">
                         <Button size="sm" variant="outline" disabled={ocupada}
                           aria-label={`Restablecer contraseña de ${u.email}`}
-                          onClick={() => restablecerPassword(u)}>
+                          onClick={() => void restablecerPassword(u)}>
                           <KeyRound aria-hidden />
                           Restablecer clave
                         </Button>
                         <Button size="sm" variant={u.active ? "outline" : "default"} disabled={ocupada}
                           aria-label={`${u.active ? "Desactivar" : "Reactivar"} ${u.email}`}
-                          onClick={() => alternarEstado(u)}>
+                          onClick={() => void alternarEstado(u)}>
                           {u.active ? <PowerOff aria-hidden /> : <Power aria-hidden />}
                           {u.active ? "Desactivar" : "Reactivar"}
                         </Button>
@@ -193,6 +252,8 @@ function Usuarios() {
               })}
             </TableBody>
           </Table>
+          )}
+          <Pagination pagination={pagina} noun={["usuario", "usuarios"]} />
         </Card>
       )}
 

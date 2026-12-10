@@ -5,6 +5,7 @@ import { Loader2, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { confirmar } from "@/components/ui/confirm-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { AI_STATUS_QUERY_KEY, type OfferDraft, draftOffer, fetchAiStatus } from "@/lib/ai";
 import { apiErrorMessage } from "@/lib/graduates";
@@ -37,9 +38,13 @@ export function OfferWriter({ onDraft, hasContent }: {
 
   const valida = idea.trim().length >= 10;
 
-  function generar() {
+  async function generar() {
     if (!valida) return;
-    if (hasContent && !window.confirm("Se reemplazarán el título, la descripción y los requisitos actuales. ¿Continuar?")) {
+    if (hasContent && !(await confirmar({
+      title: "Reemplazar el contenido",
+      description: "Se reemplazarán el título, la descripción y los requisitos actuales por la propuesta de la IA.",
+      confirmLabel: "Reemplazar",
+    }))) {
       return;
     }
     redactar.mutate(idea.trim());
@@ -61,11 +66,11 @@ export function OfferWriter({ onDraft, hasContent }: {
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
-            generar();
+            void generar();
           }
         }} />
       <div className="flex justify-end">
-        <Button type="button" size="sm" disabled={!valida || redactar.isPending} onClick={generar}>
+        <Button type="button" size="sm" disabled={!valida || redactar.isPending} onClick={() => void generar()}>
           {redactar.isPending ? <Loader2 aria-hidden className="animate-spin" /> : <Sparkles aria-hidden />}
           {redactar.isPending ? "Redactando..." : "Generar oferta"}
         </Button>

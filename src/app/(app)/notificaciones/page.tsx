@@ -3,11 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { RequireRole } from "@/components/require-role";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Pagination } from "@/components/ui/pagination";
 import { apiErrorMessage } from "@/lib/graduates";
 import {
   type AppNotification,
@@ -17,6 +19,7 @@ import {
   markNotificationRead,
   relativeTime,
 } from "@/lib/jobs";
+import { usePagination } from "@/lib/use-pagination";
 import { cn } from "@/lib/utils";
 
 function Notificaciones() {
@@ -30,6 +33,9 @@ function Notificaciones() {
 
   const lista = consulta.data ?? [];
   const pendientes = lista.filter((n) => !n.read).length;
+  const [soloNoLeidas, setSoloNoLeidas] = useState(false);
+  const visibles = soloNoLeidas ? lista.filter((n) => !n.read) : lista;
+  const pagina = usePagination(visibles, String(soloNoLeidas));
 
   function abrir(n: AppNotification) {
     if (!n.read) leer.mutate(n.id);
@@ -56,8 +62,25 @@ function Notificaciones() {
         <EmptyState icon={Bell} title="Sin notificaciones" description="Aquí verás los avisos sobre tus postulaciones, ofertas y encuestas." />
       ) : (
         <Card className="gap-0 py-0">
+          <div role="group" aria-label="Filtrar notificaciones" className="flex gap-1 border-b p-2">
+            {([false, true] as const).map((v) => (
+              <button key={String(v)} type="button" aria-pressed={soloNoLeidas === v} onClick={() => setSoloNoLeidas(v)}
+                className={cn(
+                  "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
+                  soloNoLeidas === v && "bg-muted text-foreground",
+                )}>
+                {v ? "Sin leer" : "Todas"}
+                <span className="rounded-full bg-background px-1.5 text-xs tabular-nums ring-1 ring-border">
+                  {v ? pendientes : lista.length}
+                </span>
+              </button>
+            ))}
+          </div>
+          {visibles.length === 0 && (
+            <p className="p-10 text-center text-sm text-muted-foreground">No tienes notificaciones sin leer.</p>
+          )}
           <ul className="divide-y">
-            {lista.map((n) => (
+            {pagina.items.map((n) => (
               <li key={n.id}>
                 <button
                   type="button"
@@ -83,6 +106,7 @@ function Notificaciones() {
               </li>
             ))}
           </ul>
+          <Pagination pagination={pagina} noun={["notificación", "notificaciones"]} />
         </Card>
       )}
     </>

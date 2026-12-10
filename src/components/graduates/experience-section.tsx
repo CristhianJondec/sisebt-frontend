@@ -6,6 +6,7 @@ import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { confirmar } from "@/components/ui/confirm-dialog";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -249,10 +250,9 @@ export function ExperienceSection({ experiences, editable = false }: ExperienceS
                   </Button>
                   <Button size="icon-sm" variant="ghost" aria-label="Eliminar experiencia"
                     disabled={eliminar.isPending}
-                    onClick={() => {
-                      if (window.confirm(`¿Eliminar la experiencia en ${exp.company}?`)) {
-                        eliminar.mutate(exp.id);
-                      }
+                    onClick={async () => {
+                      const ok = await confirmar({ title: "Eliminar experiencia", description: `Se eliminará tu experiencia en ${exp.company}.`, confirmLabel: "Eliminar", destructive: true });
+                      if (ok) eliminar.mutate(exp.id);
                     }}>
                     <Trash2 aria-hidden className="text-destructive" />
                   </Button>

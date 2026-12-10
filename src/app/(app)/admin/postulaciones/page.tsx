@@ -1,12 +1,14 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Search } from "lucide-react";
+import { useDeferredValue, useState } from "react";
 import { ApplicationsTable } from "@/components/jobs/applications-table";
 import { PageHeader } from "@/components/layout/page-header";
 import { RequireRole } from "@/components/require-role";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { apiErrorMessage } from "@/lib/graduates";
 import { APPLICATION_STATUS_LABELS, type ApplicationStatus, QK, fetchAllApplications } from "@/lib/jobs";
 import { cn } from "@/lib/utils";
@@ -14,11 +16,20 @@ import { cn } from "@/lib/utils";
 function PostulacionesAdmin() {
   const consulta = useQuery({ queryKey: [...QK.applications, "all"], queryFn: fetchAllApplications });
   const [estado, setEstado] = useState<ApplicationStatus | null>(null);
+  const [busqueda, setBusqueda] = useState("");
+  const termino = useDeferredValue(busqueda).trim().toLowerCase();
 
   if (consulta.isPending) return <LoadingState />;
   if (consulta.isError) return <ErrorState>{apiErrorMessage(consulta.error)}</ErrorState>;
 
   const todas = consulta.data;
+  const visibles = todas.filter(
+    (a) =>
+      (!estado || a.status === estado) &&
+      `${a.graduate.firstName} ${a.graduate.lastName} ${a.graduate.email} ${a.offer.title} ${a.offer.company.name}`
+        .toLowerCase()
+        .includes(termino),
+  );
   return (
     <>
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -40,7 +51,14 @@ function PostulacionesAdmin() {
       </section>
 
       <Card className="gap-0 py-0">
-        <ApplicationsTable applications={estado ? todas.filter((a) => a.status === estado) : todas} />
+        <div className="border-b p-4">
+          <div className="relative max-w-md">
+            <Search aria-hidden className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" aria-label="Buscar postulación" placeholder="Buscar por postulante, oferta o empresa"
+              className="pl-9" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          </div>
+        </div>
+        <ApplicationsTable applications={visibles} />
       </Card>
     </>
   );

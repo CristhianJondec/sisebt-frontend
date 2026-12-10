@@ -19,12 +19,15 @@ interface ModalProps {
 export function Modal({ open, onClose, title, description, children, footer, wide = false }: ModalProps) {
   useEffect(() => {
     if (!open) return;
+    // Al cerrar, el foco vuelve al botón que abrió el diálogo (navegación con teclado).
+    const previo = document.activeElement as HTMLElement | null;
     const alPulsar = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", alPulsar);
     document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", alPulsar);
       document.body.style.overflow = "";
+      previo?.focus?.();
     };
   }, [open, onClose]);
 

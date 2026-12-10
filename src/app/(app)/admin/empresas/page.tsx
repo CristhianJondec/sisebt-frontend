@@ -1,5 +1,6 @@
 "use client";
 
+import { CompanyLogo } from "@/components/ui/image-input";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Check, Clock, Search, X } from "lucide-react";
 import { useDeferredValue, useState } from "react";
@@ -25,7 +26,7 @@ import {
 import { apiErrorMessage } from "@/lib/graduates";
 import { usePagination } from "@/lib/use-pagination";
 import { cn } from "@/lib/utils";
-import { COMPANY_STATUS_LABELS, type Company, type CompanyStatus, QK, fetchCompanies, formatShortDate, initials, setCompanyStatus } from "@/lib/jobs";
+import { COMPANY_STATUS_LABELS, type Company, type CompanyStatus, QK, fetchCompanies, formatShortDate, setCompanyStatus } from "@/lib/jobs";
 
 function Empresas() {
   const queryClient = useQueryClient();
@@ -115,9 +116,7 @@ function Empresas() {
                 <TableRow key={c.id}>
                   <TableCell className="pl-4">
                     <span className="flex items-center gap-3">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-xs font-semibold text-muted-foreground">
-                        {initials(c.name)}
-                      </span>
+                      <CompanyLogo name={c.name} logo={c.logo} className="size-8" />
                       <span className="flex flex-col">
                         <span className="font-medium">{c.name}</span>
                         <span className="text-xs text-muted-foreground">{c.contactEmail}</span>

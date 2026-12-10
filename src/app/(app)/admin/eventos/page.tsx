@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/page-header";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { confirmar } from "@/components/ui/confirm-dialog";
 import { Pagination } from "@/components/ui/pagination";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ImageInput, Thumb } from "@/components/ui/image-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -24,26 +25,34 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { apiErrorMessage } from "@/lib/graduates";
-import { type AppEvent, QK, createEvent, deleteEvent, fetchEvents } from "@/lib/jobs";
+import { type AppEvent, QK, createEvent, deleteEvent, fetchEvents, updateEvent } from "@/lib/jobs";
 import { usePagination } from "@/lib/use-pagination";
 import { cn } from "@/lib/utils";
 
 const TIPOS = ["Feria laboral", "Charla", "Taller", "Conferencia", "Networking"];
 
-function NuevoEvento({ onClose }: { onClose: () => void }) {
+/** Fecha ISO -> valor de <input type="datetime-local"> en hora local. */
+function aLocal(iso: string): string {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+function NuevoEvento({ evento: original, onClose }: { evento?: AppEvent; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState("");
-  const [type, setType] = useState("Feria laboral");
-  const [date, setDate] = useState("");
-  const [place, setPlace] = useState("");
-  const [seats, setSeats] = useState("100");
-  const [description, setDescription] = useState("");
+  const [title, setTitle] = useState(original?.title ?? "");
+  const [type, setType] = useState(original?.type ?? "Feria laboral");
+  const [date, setDate] = useState(original ? aLocal(original.date) : "");
+  const [place, setPlace] = useState(original?.place ?? "");
+  const [seats, setSeats] = useState(String(original?.seats ?? 100));
+  const [description, setDescription] = useState(original?.description ?? "");
+  const [imageUrl, setImageUrl] = useState<string | null>(original?.imageUrl ?? null);
 
   const mutacion = useMutation({
-    mutationFn: createEvent,
+    mutationFn: (input: Parameters<typeof createEvent>[0]) =>
+      original ? updateEvent(original.id, input) : createEvent(input),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: QK.events });
-      toast.success("Evento creado");
+      toast.success(original ? "Evento actualizado" : "Evento creado");
       onClose();
     },
     onError: (error) => toast.error(apiErrorMessage(error)),
@@ -59,13 +68,14 @@ function NuevoEvento({ onClose }: { onClose: () => void }) {
       place,
       seats: Number(seats),
       description: description.trim() || undefined,
+      imageUrl,
     });
   }
 
   return (
     <Card className="border-primary/25">
       <CardHeader className="border-b">
-        <CardTitle>Nuevo evento</CardTitle>
+        <CardTitle>{original ? "Editar evento" : "Nuevo evento"}</CardTitle>
         <CardDescription>Los egresados lo verán en su sección Eventos y podrán inscribirse.</CardDescription>
       </CardHeader>
       <CardContent>
@@ -99,13 +109,19 @@ function NuevoEvento({ onClose }: { onClose: () => void }) {
               onChange={(e) => setSeats(e.target.value)} />
           </div>
           <div className="flex flex-col gap-2 sm:col-span-2">
+            <Label>Imagen del evento</Label>
+            <ImageInput value={imageUrl} onChange={setImageUrl} label="Subir imagen" />
+          </div>
+          <div className="flex flex-col gap-2 sm:col-span-2">
             <Label htmlFor="description">Descripción</Label>
             <Textarea id="description" maxLength={2000} value={description}
               onChange={(e) => setDescription(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 sm:col-span-2">
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={mutacion.isPending}>Crear evento</Button>
+            <Button type="submit" disabled={mutacion.isPending}>
+              {mutacion.isPending ? "Guardando..." : original ? "Guardar cambios" : "Crear evento"}
+            </Button>
           </div>
         </form>
       </CardContent>
@@ -116,6 +132,7 @@ function NuevoEvento({ onClose }: { onClose: () => void }) {
 function ListadoEventos() {
   const queryClient = useQueryClient();
   const [creando, setCreando] = useState(false);
+  const [editando, setEditando] = useState<AppEvent | null>(null);
   const consulta = useQuery({ queryKey: QK.events, queryFn: fetchEvents });
   const [vista, setVista] = useState<"proximos" | "realizados" | "todos">("proximos");
   const ahora = new Date();
@@ -144,7 +161,7 @@ function ListadoEventos() {
         title="Eventos"
         description="Ferias laborales, charlas y talleres para la comunidad de egresados."
         actions={
-          !creando && (
+          !creando && !editando && (
             <Button onClick={() => setCreando(true)}>
               <Plus aria-hidden />
               Nuevo evento
@@ -154,6 +171,7 @@ function ListadoEventos() {
       />
 
       {creando && <NuevoEvento onClose={() => setCreando(false)} />}
+      {editando && <NuevoEvento key={editando.id} evento={editando} onClose={() => setEditando(null)} />}
 
       <Card className="gap-0 py-0">
         <div role="group" aria-label="Filtrar eventos" className="flex gap-1 overflow-x-auto border-b p-2">
@@ -188,7 +206,7 @@ function ListadoEventos() {
                 <TableHead>Fecha</TableHead>
                 <TableHead>Lugar</TableHead>
                 <TableHead className="text-right">Inscritos</TableHead>
-                <TableHead className="w-12" />
+                <TableHead className="w-24" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -198,10 +216,13 @@ function ListadoEventos() {
                 return (
                   <TableRow key={e.id}>
                     <TableCell className="pl-4">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium">{e.title}</span>
-                        <Badge variant="secondary">{e.type}</Badge>
-                        {pasado && <Badge variant="outline">Realizado</Badge>}
+                      <div className="flex items-center gap-3">
+                        <Thumb src={e.imageUrl} alt={e.title} className="h-10 w-16" />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium">{e.title}</span>
+                          <Badge variant="secondary">{e.type}</Badge>
+                          {pasado && <Badge variant="outline">Realizado</Badge>}
+                        </div>
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
@@ -211,7 +232,11 @@ function ListadoEventos() {
                     <TableCell className="text-right tabular-nums">
                       {e.registeredCount} / {e.seats}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <Button variant="ghost" size="icon" aria-label={`Editar ${e.title}`}
+                        onClick={() => { setCreando(false); setEditando(e); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                        <Pencil aria-hidden className="size-4" />
+                      </Button>
                       <Button variant="ghost" size="icon" aria-label={`Eliminar ${e.title}`}
                         disabled={eliminar.isPending}
                         onClick={async () => {

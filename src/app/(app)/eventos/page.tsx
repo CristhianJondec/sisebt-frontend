@@ -38,8 +38,13 @@ function Eventos() {
         const pasado = fecha < new Date();
         const lleno = e.registeredCount >= e.seats;
         return (
-          <Card key={e.id}>
+          <Card key={e.id} className={e.imageUrl ? "overflow-hidden pt-0 sm:pt-6" : undefined}>
             <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center">
+              {e.imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element -- imagen de R2
+                <img src={e.imageUrl} alt={e.title} loading="lazy"
+                  className="-mx-6 aspect-video w-[calc(100%+3rem)] max-w-none object-cover sm:mx-0 sm:h-24 sm:w-40 sm:rounded-lg sm:border" />
+              )}
               <div className="flex size-16 shrink-0 flex-col items-center justify-center rounded-xl border bg-primary/5 leading-none">
                 <span className="text-xs font-medium text-primary uppercase">
                   {fecha.toLocaleDateString("es-PE", { month: "short" })}

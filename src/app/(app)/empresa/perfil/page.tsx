@@ -12,10 +12,11 @@ import { CompanyStatusBadge } from "@/components/status-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ImageInput } from "@/components/ui/image-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiErrorMessage } from "@/lib/graduates";
-import { type Company, QK, saveMyCompany } from "@/lib/jobs";
+import { type Company, QK, saveCompanyLogo, saveMyCompany } from "@/lib/jobs";
 import { useSession } from "@/lib/use-session";
 
 function Formulario({ company }: { company: Company | null }) {
@@ -66,6 +67,30 @@ function Formulario({ company }: { company: Company | null }) {
   );
 }
 
+function Logo({ company }: { company: Company }) {
+  const queryClient = useQueryClient();
+  const guardar = useMutation({
+    mutationFn: saveCompanyLogo,
+    onSuccess: (c) => {
+      queryClient.setQueryData(QK.myCompany, c);
+      toast.success(c.logo ? "Logo actualizado" : "Logo eliminado");
+    },
+    onError: (error) => toast.error(apiErrorMessage(error, "No se pudo guardar el logo")),
+  });
+  return (
+    <Card>
+      <CardHeader className="border-b">
+        <CardTitle>Logo de la empresa</CardTitle>
+        <CardDescription>Se muestra junto a tus ofertas laborales.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ImageInput shape="square" value={company.logo} label="Subir logo"
+          onChange={(logo) => { if (!guardar.isPending) guardar.mutate(logo); }} />
+      </CardContent>
+    </Card>
+  );
+}
+
 function PerfilEmpresa() {
   const empresa = useMyCompany();
 
@@ -85,6 +110,8 @@ function PerfilEmpresa() {
         </CardContent>
       </Card>
 
+      <div className="flex flex-col gap-6">
+      {c && <Logo company={c} />}
       <Card>
         <CardHeader className="border-b">
           <CardTitle>Estado de la cuenta</CardTitle>
@@ -107,6 +134,7 @@ function PerfilEmpresa() {
           {c && <p className="text-xs text-muted-foreground">{c.offerCount} ofertas publicadas</p>}
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

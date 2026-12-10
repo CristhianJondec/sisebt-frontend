@@ -1,5 +1,6 @@
 "use client";
 
+import { CompanyLogo } from "@/components/ui/image-input";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -21,7 +22,7 @@ import { EmploymentBadge } from "@/components/status-badges";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MODALITY_LABELS, QK, fetchEvents, fetchOffers, formatShortDate, initials } from "@/lib/jobs";
+import { MODALITY_LABELS, QK, fetchEvents, fetchOffers, formatShortDate } from "@/lib/jobs";
 import { DEGREE_LABELS, EMPLOYMENT_STATUS_LABELS, MY_PROFILE_QUERY_KEY, apiErrorMessage, fetchMyProfile } from "@/lib/graduates";
 import { MY_SURVEYS_QUERY_KEY, fetchMySurveys, formatDateTime } from "@/lib/surveys";
 import { useSession } from "@/lib/use-session";
@@ -171,9 +172,7 @@ export function GraduateHome() {
             <ul className="flex flex-col divide-y">
               {ofertas.data!.slice(0, 3).map((o) => (
                 <li key={o.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-xs font-semibold text-muted-foreground">
-                    {initials(o.company.name)}
-                  </span>
+                  <CompanyLogo name={o.company.name} logo={o.company.logo} className="size-9" />
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm font-medium">{o.title}</span>
                     <span className="flex items-center gap-1 text-xs text-muted-foreground">

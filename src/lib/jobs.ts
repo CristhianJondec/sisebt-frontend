@@ -50,6 +50,8 @@ export interface Company {
   name: string;
   contactEmail: string;
   phone: string | null;
+  /** URL del logo (R2) o null. */
+  logo: string | null;
   status: CompanyStatus;
   email: string;
   offerCount: number;
@@ -70,7 +72,7 @@ export interface Offer {
   deadline: string;
   status: OfferStatus;
   createdAt: string;
-  company: { id: string; name: string };
+  company: { id: string; name: string; logo: string | null };
   applicationCount: number;
   applied?: boolean;
   acceptingApplications: boolean;
@@ -131,6 +133,8 @@ export interface AppEvent {
   date: string;
   place: string;
   seats: number;
+  /** URL de la imagen (R2) o null. */
+  imageUrl: string | null;
   registeredCount: number;
   registered: boolean;
 }
@@ -281,10 +285,21 @@ export interface EventInput {
   date: string;
   place: string;
   seats: number;
+  /** Data URL nueva, URL existente o null para quitarla. */
+  imageUrl?: string | null;
 }
 
 export async function createEvent(input: EventInput): Promise<void> {
   await apiClient.post("/events", input);
+}
+
+export async function updateEvent(id: string, input: EventInput): Promise<void> {
+  await apiClient.put(`/events/${id}`, input);
+}
+
+export async function saveCompanyLogo(logo: string | null): Promise<Company> {
+  const { data } = await apiClient.put<Company>("/companies/me/logo", { logo });
+  return data;
 }
 
 export async function deleteEvent(id: string): Promise<void> {

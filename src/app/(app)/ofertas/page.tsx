@@ -1,5 +1,6 @@
 "use client";
 
+import { CompanyLogo } from "@/components/ui/image-input";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BriefcaseBusiness, CalendarClock, Check, MapPin, Search, Wallet } from "lucide-react";
 import { useDeferredValue, useState } from "react";
@@ -29,7 +30,6 @@ import {
   applyToOffer,
   fetchOffers,
   formatShortDate,
-  initials,
 } from "@/lib/jobs";
 
 const SIN_FILTROS = { area: "", experience: "", location: "", contractType: "", modality: "" };
@@ -128,9 +128,7 @@ function Ofertas() {
             <Card key={o.id} className="transition-shadow hover:shadow-md">
               <CardHeader>
                 <div className="flex items-start gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-xs font-semibold text-muted-foreground">
-                    {initials(o.company.name)}
-                  </span>
+                  <CompanyLogo name={o.company.name} logo={o.company.logo} className="size-10" />
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <CardTitle>{o.title}</CardTitle>
                     <span className="text-sm text-muted-foreground">{o.company.name}</span>
